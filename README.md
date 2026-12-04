@@ -82,3 +82,28 @@ claude mcp add free-llm --scope user \
 - Ce que vous envoyez au LLM gratuit part chez ce fournisseur : n'y mettez
   pas de données sensibles (les offres gratuites peuvent servir à
   l'entraînement de leurs modèles).
+
+## Équipe d'agents de test e-commerce
+
+Une équipe d'agents Claude Code pour tester un système e-commerce :
+
+| Agent | Rôle | Modèle |
+|---|---|---|
+| qa-orchestrateur | comprend l'attendu, écrit les fiches, délègue, contrôle | Sonnet |
+| explorateur-app | cartographie l'app et les données de test | Haiku |
+| testeur-e2e-web | parcours Playwright | Sonnet |
+| testeur-api | tests d'API | Haiku |
+| testeur-mobile | app Android | Sonnet |
+| testeur-perf | charge légère, temps de réponse | Haiku |
+| auditeur-securite | contrôles sécurité non destructifs | Sonnet |
+| rapporteur-qa | rapport final | Haiku |
+
+Utilisation, dans Claude Code à la racine du dépôt :
+
+```
+/test-ecommerce Teste « repasser une commande » sur https://recette.mon-site.fr
+```
+
+Tous les agents suivent `.claude/qa/methode-commune.md` : reformuler l'attendu, lister les
+données requises et exclues, chercher la donnée exacte, ne jamais tester sur une mauvaise donnée,
+prouver le choix.
