@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lecteur de rapports de test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: compte rendu de recette, net et factuel.
+   IDEA: la feuille de résultats posée sur la table : le taux de couverture en gros, la matrice dessous.
+   PICTURE: la matrice composants × vérifications elle-même, en cases pleines.
+   COLOUR and TYPE: blanc, noir, vermillon #ff4a1c ; nuit #120d0b. Sofia Sans Condensed 800 + Instrument Sans.
+   LAYOUT: zone de dépôt en haut, puis chiffres clés, matrice, anomalies, orchestre, données. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3ece8);--mut:light-dark(#5b5552,#b6aaa4);--v:#ff4a1c;--line:light-dark(#e4dedb,#2e2522);--card:light-dark(#faf7f5,#1c1512);--ok:light-dark(#0a7a3c,#5fd18f);--okf:light-dark(#e3f4ea,#12301f);--wn:light-dark(#9a5a00,#ffb65c);--wnf:light-dark(#fff2dc,#33240f);--kof:light-dark(#ffe6de,#3a160c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.w{max-width:1240px;margin:0 auto}
+h1,h2,.grand{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px)}h2{font-size:clamp(24px,3vw,32px);margin:34px 0 12px}
+p{max-width:70ch}.mut{color:var(--mut)}
+.haut{background:var(--v);color:#fff}
+.haut p{margin:10px 0 0;opacity:.95}
+.depot{margin-top:22px;border:2px dashed rgba(255,255,255,.8);border-radius:10px;padding:22px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.depot.sur{background:rgba(0,0,0,.15)}
+button,.bouton{font:600 15px "Instrument Sans",sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:1.5px solid #fff;background:#fff;color:#111;cursor:pointer;display:inline-flex;align-items:center}
+.bouton.creux,button.creux{background:transparent;color:#fff}
+:focus-visible{outline:3px solid #111;outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.err{color:#fff;font-weight:600;background:rgba(0,0,0,.3);padding:6px 10px;border-radius:6px}
+.chiffres{display:flex;flex-wrap:wrap;gap:14px 44px;align-items:end}
+.grand{font-size:clamp(72px,11vw,120px);color:var(--v);line-height:.9}
+.chiffres div span{display:block;color:var(--mut);font-size:14px}.chiffres strong{font-size:26px}
+.etiq{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);margin:6px 6px 0 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-size:14px;font-weight:600}
+.scroll{overflow-x:auto}
+.mx{border-collapse:separate;border-spacing:4px}
+.mx th,.mx td{border:0;text-align:center;white-space:nowrap;padding:10px 8px;border-radius:6px}
+.mx td:first-child,.mx th:first-child{text-align:left;white-space:normal;padding-left:0;min-width:150px}
+.c-reussi{background:var(--okf);color:var(--ok);font-weight:600}.c-anomalie{background:var(--kof);color:var(--v);font-weight:600}.c-bloque{background:var(--wnf);color:var(--wn);font-weight:600}.c-non_couvert{border:1.5px dashed var(--line)!important;color:var(--mut)}.c-na{color:var(--mut)}
+.g{font-weight:600}.g-bloquante,.g-majeure{color:var(--v)}.g-mineure{color:var(--wn)}
+.cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.carte{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.carte h3{margin:0 0 4px;font-size:17px}
+.synthese{white-space:pre-wrap;font-size:17px;max-width:75ch}
+.vide{padding:40px 0;color:var(--mut)}
+.note{font-size:14px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<header class="band haut"><div class="w">
+  <h1>Lecteur de rapports de l'orchestre de test</h1>
+  <p>Ouvre le fichier rapport-….json téléchargé depuis l'interface locale (étape 4). Il est lu dans cette page seulement : rien n'est envoyé ni enregistré.</p>
+  <div id="depot" class="depot">
+    <label class="bouton" for="fichier">Choisir un rapport JSON</label><input id="fichier" type="file" accept=".json,application/json">
+    <span>ou dépose-le ici</span>
+    <button id="exemple" class="creux" type="button">Voir un exemple</button>
+    <span id="msg" role="status"></span>
+  </div>
+</div></header>
+
+<main class="band"><div class="w" id="vue"><p class="vide">Aucun rapport ouvert.</p></div></main>
+
+<script>{
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = (n) => `${Number(n || 0).toFixed(n > 0 && n < 0.01 ? 4 : 3).replace('.', ',')} $`;
+const V = { nominal: 'Nominal', erreurs: 'Erreurs', limites: 'Limites', droits: 'Droits', accessibilite: 'Accessibilité', performance: 'Performance', securite: 'Sécurité', mobile: 'Mobile' };
+const CASES = { reussi: '✓ réussi', anomalie: '✗ anomalie', bloque: '⚠ bloqué', non_couvert: '— non couvert', na: 'n/a' };
+const ETATS = { termine: 'terminé', arrete: 'arrêté', erreur: 'en erreur' };
+const date = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }); };
+
+const EXEMPLE = {"format":"orchestre-qa-rapport/1","exemple":true,"outil":"https://recette.exemple.fr/","attendu":"tout tester","production":false,"debut":"2026-12-05T10:00:00Z","fin":"2026-12-05T10:14:00Z","etat":"termine",
+ "orchestre":[{"agent":"testeur-fonctionnel","nom":"Testeur fonctionnel","mission":"Vérifier les cas nominaux et les erreurs de l'inscription et de la connexion.","verifications":["nominal","erreurs"],"composants":["C01-inscription","C02-confirmation","C03-connexion"],"modeleNom":"Claude Sonnet 5.5","actif":true},{"agent":"testeur-limites","nom":"Testeur limites","mission":"Pousser le formulaire dans ses limites.","verifications":["limites"],"composants":["C01-inscription","C03-connexion"],"modeleNom":"GPT-OSS 20B (Groq)","actif":true},{"agent":"testeur-accessibilite","nom":"Testeur accessibilité","mission":"Formulaires utilisables au clavier et au lecteur d'écran.","verifications":["accessibilite"],"composants":["C01-inscription","C03-connexion"],"modeleNom":"Gemini 2.5 Flash-Lite","actif":true}],
+ "couverture":{"verifications":["nominal","erreurs","limites","accessibilite"],"attendues":10,"couvertes":9,"taux":90,"lignes":[
+  {"composant":"C01-inscription","nom":"Formulaire d'inscription","cases":{"nominal":{"etat":"reussi"},"erreurs":{"etat":"anomalie","anomalies":1},"limites":{"etat":"reussi"},"accessibilite":{"etat":"anomalie","anomalies":1}}},
+  {"composant":"C02-confirmation","nom":"Confirmation par e-mail","cases":{"nominal":{"etat":"reussi"},"erreurs":{"etat":"bloque"},"limites":{"etat":"na"},"accessibilite":{"etat":"na"}}},
+  {"composant":"C03-connexion","nom":"Connexion","cases":{"nominal":{"etat":"reussi"},"erreurs":{"etat":"reussi"},"limites":{"etat":"reussi"},"accessibilite":{"etat":"reussi"}}}]},
+ "compteurs":{"taches":14,"reussies":11,"echecs":1,"non_valides":0,"bloquees":1},
+ "anomalies":[{"composant":"C01-inscription","verification":"erreurs","gravite":"majeure","description":"Avec une adresse déjà utilisée, le formulaire se vide sans message. Reproduction : s'inscrire deux fois avec QA-AUTO-dup@exemple.fr."},{"composant":"C01-inscription","verification":"accessibilite","gravite":"mineure","description":"Le champ « Mot de passe » n'a pas d'étiquette (WCAG 1.3.1)."}],
+ "donnees_creees":["QA-AUTO-dup@exemple.fr","QA-AUTO-limites@exemple.fr"],
+ "cout":{"total":0.184,"estime":0.31,"appels":61},
+ "synthese":"L'inscription et la connexion fonctionnent dans les cas nominaux. Une anomalie majeure : aucune explication quand l'adresse est déjà utilisée. La vérification des erreurs du lien de confirmation est restée bloquée faute de boîte de réception de test.\n- Afficher un message clair pour une adresse déjà utilisée.\n- Étiqueter le champ mot de passe.\n- Fournir une boîte e-mail de recette pour tester les liens expirés."};
+
+function afficher(r) {
+  const vue = document.getElementById('vue');
+  if (!r || r.format !== 'orchestre-qa-rapport/1') throw new Error("Ce fichier n'est pas un rapport de l'orchestre de test.");
+  const m = r.couverture || { verifications: [], lignes: [], taux: 0, couvertes: 0, attendues: 0 };
+  const c = r.compteurs || {};
+  vue.innerHTML = `
+    ${r.exemple ? '<p class="note">Exemple illustratif, pas le résultat d\'un vrai test.</p>' : ''}
+    <p class="mut" style="margin-top:0">${esc(r.outil)} · ${esc(r.attendu)} · ${esc(date(r.fin))} · test ${esc(ETATS[r.etat] || r.etat)}${r.production ? ' · lecture seule' : ''}</p>
+    <div class="chiffres">
+      <div class="grand">${esc(m.taux)} %</div>
+      <div><span>Cases couvertes</span><strong>${esc(m.couvertes)} / ${esc(m.attendues)}</strong></div>
+      <div><span>Tâches</span><strong>${esc(c.taches)}</strong></div>
+      <div><span>Réussies</span><strong>${esc(c.reussies)}</strong></div>
+      <div><span>Anomalies</span><strong>${esc((r.anomalies || []).length)}</strong></div>
+      <div><span>Coût réel</span><strong>${esc(usd(r.cout?.total))}</strong></div>
+    </div>
+    <h2>Matrice de couverture</h2>
+    <div class="scroll"><table class="mx"><thead><tr><th>Composant</th>${m.verifications.map((v) => `<th>${esc(V[v] || v)}</th>`).join('')}</tr></thead><tbody>
+      ${m.lignes.map((l) => `<tr><td><b>${esc(l.nom)}</b><br><span class="mut">${esc(l.composant)}</span></td>${m.verifications.map((v) => { const k = l.cases?.[v]?.etat || 'na'; return `<td class="c-${esc(k)}">${esc(CASES[k] || k)}</td>`; }).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    ${r.synthese ? `<h2>Synthèse</h2><p class="synthese">${esc(r.synthese)}</p>` : ''}
+    <h2>Anomalies</h2>
+    ${(r.anomalies || []).length ? `<div class="scroll"><table class="stack"><thead><tr><th>Gravité</th><th>Composant</th><th>Vérification</th><th>Description</th></tr></thead><tbody>${r.anomalies.map((a) => `<tr><td class="g g-${esc(a.gravite)}">${esc(a.gravite)}</td><td>${esc(a.composant)}</td><td>${esc(V[a.verification] || a.verification)}</td><td>${esc(a.description)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Aucune anomalie.</p>'}
+    <h2>L'orchestre</h2>
+    <div class="cartes">${(r.orchestre || []).map((e) => `<div class="carte"><h3>${esc(e.nom)}</h3><p style="margin:0">${esc(e.mission)}</p>${(e.verifications || []).map((v) => `<span class="etiq">${esc(V[v] || v)}</span>`).join('')}<p class="note">${e.actif === false ? 'désactivé' : esc(e.modeleNom || '')}</p></div>`).join('')}</div>
+    <h2>Données créées (QA-AUTO-)</h2>
+    ${(r.donnees_creees || []).length ? `<ul>${r.donnees_creees.map((d) => `<li>${esc(d)}</li>`).join('')}</ul><p class="note">Leur suppression est seulement proposée : l'orchestre n'a rien supprimé.</p>` : '<p class="mut">Aucune.</p>'}
+    <p class="note">Coût estimé avant le test : ${esc(usd(r.cout?.estime))} · ${esc(r.cout?.appels ?? 0)} appels aux modèles · début ${esc(date(r.debut))}.</p>`;
+}
+
+const msg = document.getElementById('msg');
+function lire(fichier) {
+  if (!fichier) return;
+  const lecteur = new FileReader();
+  lecteur.onload = () => {
+    try { afficher(JSON.parse(lecteur.result)); msg.textContent = `${fichier.name} ouvert.`; msg.className = ''; }
+    catch (e) { msg.textContent = e.message.includes('JSON') ? 'Fichier illisible : ce n\'est pas du JSON.' : e.message; msg.className = 'err'; }
+  };
+  lecteur.readAsText(fichier);
+}
+document.getElementById('fichier').addEventListener('change', (e) => lire(e.target.files[0]));
+document.getElementById('exemple').addEventListener('click', () => { afficher(EXEMPLE); msg.textContent = 'Exemple affiché.'; msg.className = ''; });
+const depot = document.getElementById('depot');
+for (const t of ['dragenter', 'dragover']) depot.addEventListener(t, (e) => { e.preventDefault(); depot.classList.add('sur'); });
+for (const t of ['dragleave', 'drop']) depot.addEventListener(t, () => depot.classList.remove('sur'));
+depot.addEventListener('drop', (e) => { e.preventDefault(); lire(e.dataTransfer.files[0]); });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { e.preventDefault(); if (!depot.contains(e.target)) lire(e.dataTransfer.files[0]); });
+}</script>
+</body></html>

@@ -249,7 +249,7 @@ function rendreCouverture() {
     <h2>Données créées (QA-AUTO-)</h2>
     ${r?.donnees_creees?.length ? `<ul>${r.donnees_creees.map((d) => `<li>${esc(d)}</li>`).join('')}</ul><p class="aide">Leur suppression est seulement proposée : rien n'a été supprimé.</p>` : '<p class="aide">Aucune.</p>'}
     ${r ? `<div class="boutons"><a href="/api/rapport.json"><button class="principal" type="button">Télécharger le rapport (JSON)</button></a><a href="/api/rapport.md"><button type="button">Télécharger en Markdown</button></a></div>
-    <p class="aide">Le fichier JSON s'ouvre aussi dans la page en ligne de lecture des rapports. Une copie est enregistrée dans qa-output/interface/.</p>` : ''}`;
+    <p class="aide">Le fichier JSON s'ouvre aussi dans la page en ligne <a href="https://claude.ai/artifact/2Lf4D69bvExF9FxS8kzaUr" target="_blank" rel="noopener">Lecteur de rapports de test</a>. Une copie est enregistrée dans qa-output/interface/.</p>` : ''}`;
 }
 
 // ---------- Réglages ----------

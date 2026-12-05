@@ -39,7 +39,7 @@ Puis ouvre http://localhost:4317 dans ton navigateur.
    Arrêter la tâche.
 5. **Couverture et rapport** : matrice, anomalies, données QA-AUTO- créées, coût réel.
    Le rapport se télécharge en JSON ou en Markdown, et une copie est rangée dans
-   `qa-output/interface/<test>/`. Le JSON s'ouvre dans la page en ligne de lecture des rapports.
+   `qa-output/interface/<test>/`. Le JSON s'ouvre dans la page en ligne [Lecteur de rapports de test](https://claude.ai/artifact/2Lf4D69bvExF9FxS8kzaUr).
 
 ## Ce que l'interface sait faire, et ce qu'elle ne fait pas
 
