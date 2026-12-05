@@ -9,8 +9,14 @@ export function instantanePage(maxElements) {
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
   };
   const propre = (t, n = 80) => (t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  // Texte de l'étiquette sans celui des champs qu'elle contient (options d'une liste, valeur saisie…).
+  const texteEtiquette = (label) => {
+    const copie = label.cloneNode(true);
+    copie.querySelectorAll('select, input, textarea, button').forEach((c) => c.remove());
+    return copie.textContent;
+  };
   const libelleDe = (el) => {
-    if (el.labels && el.labels[0]) return propre(el.labels[0].innerText);
+    if (el.labels && el.labels[0]) return propre(texteEtiquette(el.labels[0]));
     return propre(el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText
       || el.getAttribute('title') || el.getAttribute('name') || el.value || el.getAttribute('alt'));
   };
@@ -59,7 +65,15 @@ export function instantanePage(maxElements) {
 export function decrireRef(ref) {
   const el = document.querySelector(`[data-qa-ref="${ref}"]`);
   if (!el) return null;
-  const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+  let etiquette = '';
+  if (el.labels && el.labels[0]) {
+    const copie = el.labels[0].cloneNode(true);
+    copie.querySelectorAll('select, input, textarea, button').forEach((c) => c.remove());
+    etiquette = copie.textContent;
+  }
+  const champ = ['input', 'select', 'textarea'].includes(el.tagName.toLowerCase());
+  const t = (el.getAttribute('aria-label') || etiquette || (champ ? el.getAttribute('placeholder') || el.getAttribute('name') : el.innerText || el.value)
+    || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
   const envoi = el.form && el.form.querySelector('[type=submit], button:not([type=button])');
   const libelleEnvoi = envoi ? (envoi.innerText || envoi.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   return { tag: el.tagName.toLowerCase(), type: el.type || '', libelle: t.slice(0, 120), libelleEnvoi };
@@ -153,4 +167,67 @@ export async function requeteDepuisPage(methode, url, corps, entetes) {
   } catch (e) {
     return `Échec de la requête : ${e.message}`;
   }
+}
+
+// Surligne l'élément visé pendant que la personne valide l'action.
+export function surligner(ref) {
+  document.querySelectorAll('[data-qa-surligne]').forEach((e) => { e.style.outline = e.dataset.qaSurligne; e.removeAttribute('data-qa-surligne'); });
+  if (ref == null) return true;
+  const el = document.querySelector(`[data-qa-ref="${ref}"]`);
+  if (!el) return false;
+  el.dataset.qaSurligne = el.style.outline || '';
+  el.style.outline = '3px solid #ff6d00';
+  el.style.outlineOffset = '2px';
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  return true;
+}
+
+// Contrôles d'accessibilité automatiques simples (inspirés des critères RGAA / WCAG).
+export function auditAccessibilite() {
+  const propre = (t) => (t || '').replace(/\s+/g, ' ').trim();
+  const probs = [];
+  if (!document.documentElement.lang) probs.push('Page sans attribut lang (WCAG 3.1.1).');
+  if (!propre(document.title)) probs.push('Page sans titre (WCAG 2.4.2).');
+  document.querySelectorAll('img').forEach((img) => {
+    if (!img.hasAttribute('alt')) probs.push(`Image sans attribut alt : ${img.getAttribute('src')?.slice(0, 60)} (WCAG 1.1.1).`);
+  });
+  document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea').forEach((el) => {
+    const nom = (el.labels && el.labels.length) || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.getAttribute('title');
+    if (!nom) probs.push(`Champ sans libellé : ${el.outerHTML.slice(0, 80)} (WCAG 1.3.1, 4.1.2).`);
+  });
+  document.querySelectorAll('button, a[href], [role=button]').forEach((el) => {
+    const nom = propre(el.innerText) || el.getAttribute('aria-label') || el.getAttribute('title') || el.querySelector('img[alt]')?.alt;
+    if (!nom) probs.push(`${el.tagName.toLowerCase()} sans nom accessible : ${el.outerHTML.slice(0, 80)} (WCAG 4.1.2).`);
+  });
+  let precedent = 0;
+  document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
+    const n = Number(h.tagName[1]);
+    if (precedent && n > precedent + 1) probs.push(`Saut de niveau de titre : h${precedent} puis h${n} « ${propre(h.innerText).slice(0, 40)} » (RGAA 9.1).`);
+    precedent = n;
+  });
+  if (!document.querySelector('h1')) probs.push('Aucun titre de niveau 1 (RGAA 9.1).');
+  // Contraste approximatif sur les textes visibles.
+  const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+  const lum = ([r, g, b]) => {
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const fond = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const c = rgb(getComputedStyle(e).backgroundColor);
+      if (c.length >= 3 && (c.length < 4 || c[3] > 0.5)) return c;
+    }
+    return [255, 255, 255];
+  };
+  let vus = 0;
+  for (const el of document.querySelectorAll('p, span, a, button, label, li, td, h1, h2, h3, small')) {
+    if (vus >= 60 || !propre(el.innerText) || el.children.length > 2) continue;
+    vus += 1;
+    const s = getComputedStyle(el);
+    const l1 = lum(rgb(s.color)); const l2 = lum(fond(el));
+    const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    const grand = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.6 && Number(s.fontWeight) >= 700);
+    if (ratio < (grand ? 3 : 4.5)) probs.push(`Contraste ${ratio.toFixed(1)}:1 insuffisant pour « ${propre(el.innerText).slice(0, 40)} » (WCAG 1.4.3).`);
+  }
+  return `Page : ${location.href}\n${probs.length ? `${probs.length} problème(s) détecté(s) :\n- ${probs.slice(0, 40).join('\n- ')}` : 'Aucun problème détecté par les contrôles automatiques.'}`;
 }

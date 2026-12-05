@@ -1,0 +1,94 @@
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #1d2b36; background: #f4f7f9; }
+  .haut { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; background: #0f4c5c; color: #fff; }
+  .marque { font-size: 18px; font-weight: 600; }
+  .haut label { font-size: 13px; }
+  .haut select { margin-left: 6px; }
+  nav { display: flex; gap: 6px; padding: 10px 20px 0; }
+  nav button { border: 0; border-bottom: 3px solid transparent; background: none; padding: 8px 10px; font: inherit; color: #1d2b36; cursor: pointer; }
+  nav button[aria-selected=true] { border-bottom-color: #0f4c5c; font-weight: 600; }
+  main { padding: 14px 20px; max-width: 720px; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  select, input, button.action { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #b8c7d1; background: #fff; color: #1d2b36; }
+  button.fonce { background: #0f4c5c; color: #fff; border-color: #0f4c5c; }
+  .ligne { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 0; border-top: 1px solid #d6e0e6; }
+  .etiquette { justify-self: end; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #e5edf1; }
+  .Validée { background: #dcefdc; } .Refusée { background: #f5dcd7; } .En { background: #fdf0c8; }
+  form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; background: #fff; border: 1px solid #d6e0e6; border-radius: 8px; margin-bottom: 14px; }
+  form label { display: grid; gap: 2px; font-size: 13px; }
+  form .plein { grid-column: 1 / -1; }
+  .message { color: #1d6b2c; }
+  .vide { color: #5b6b76; font-style: italic; }
+</style>
+<div class="haut">
+  <span class="marque">Horizon RH</span>
+  <label>Compte connecté
+    <select id="compte"><option value="sam.test">sam.test (manager)</option><option value="camille.test">camille.test (collaboratrice)</option></select>
+  </label>
+</div>
+<nav id="nav"></nav>
+<main id="contenu"></main>
+<script>
+  const personnes = { 'camille.test': 'Camille Test', 'sam.test': 'Sam Test' };
+  const demandes = [
+    { id: 1, qui: 'camille.test', du: '14/10/2026', au: '18/10/2026', motif: 'Vacances', statut: 'Validée' },
+    { id: 2, qui: 'camille.test', du: '02/11/2026', au: '02/11/2026', motif: 'Rendez-vous', statut: 'Refusée' },
+  ];
+  let vue = 'valider';
+  let message = '';
+  const compte = () => document.getElementById('compte').value;
+  const estManager = () => compte() === 'sam.test';
+
+  function afficher() {
+    if (!estManager() && vue === 'valider') vue = 'mes';
+    const onglets = [['mes', 'Mes congés'], ...(estManager() ? [['valider', 'À valider']] : [])];
+    document.getElementById('nav').innerHTML = onglets.map(([v, t]) => `<button role="tab" aria-selected="${v === vue}" onclick="aller('${v}')">${t}</button>`).join('');
+    const c = document.getElementById('contenu');
+    const msg = message ? `<p class="message" role="alert">${message}</p>` : '';
+    message = '';
+    if (vue === 'valider') {
+      const att = demandes.filter((d) => d.statut === 'En attente' && d.qui !== compte());
+      c.innerHTML = `<h1>Demandes à valider</h1>${msg}${att.length ? att.map((d) => `
+        <div class="ligne"><strong>${personnes[d.qui]} · ${d.motif}</strong><span class="etiquette En">En attente</span>
+        <span>Du ${d.du} au ${d.au}</span><span>
+          <button class="action fonce" aria-label="Valider la demande de ${personnes[d.qui]} (${d.motif})" onclick="decider(${d.id}, 'Validée')">Valider</button>
+          <button class="action" aria-label="Refuser la demande de ${personnes[d.qui]} (${d.motif})" onclick="decider(${d.id}, 'Refusée')">Refuser</button></span></div>`).join('')
+        : '<p class="vide">Aucune demande en attente dans votre équipe.</p>'}
+        <h2 style="font-size:16px;margin-top:20px">Déjà traitées</h2>${demandes.filter((d) => d.statut !== 'En attente').map((d) => `<div class="ligne"><span>${personnes[d.qui]} · ${d.motif} · du ${d.du} au ${d.au}</span><span class="etiquette ${d.statut}">${d.statut}</span></div>`).join('')}`;
+      return;
+    }
+    const miennes = demandes.filter((d) => d.qui === compte());
+    c.innerHTML = `<h1>Mes congés</h1>${msg}
+      <form onsubmit="soumettre(event)">
+        <label>Date de début<input id="du" placeholder="jj/mm/aaaa" required></label>
+        <label>Date de fin<input id="au" placeholder="jj/mm/aaaa" required></label>
+        <label class="plein">Motif<input id="motif" required></label>
+        <div class="plein"><button class="action fonce" type="submit">Soumettre la demande</button></div>
+      </form>
+      ${miennes.length ? miennes.map((d) => `<div class="ligne"><strong>${d.motif}</strong><span class="etiquette ${d.statut.split(' ')[0]}">${d.statut}</span>
+        <span>Du ${d.du} au ${d.au}</span>${d.statut !== 'Refusée' && d.statut !== 'Annulée' ? `<button class="action" onclick="annuler(${d.id})">Annuler la demande ${d.motif}</button>` : '<span></span>'}</div>`).join('') : '<p class="vide">Aucune demande.</p>'}`;
+  }
+  function aller(v) { vue = v; afficher(); }
+  function soumettre(e) {
+    e.preventDefault();
+    const d = { id: demandes.length + 1, qui: compte(), du: document.getElementById('du').value, au: document.getElementById('au').value, motif: document.getElementById('motif').value, statut: 'En attente' };
+    demandes.push(d);
+    message = `Demande « ${d.motif} » envoyée à votre manager : statut En attente.`;
+    afficher();
+  }
+  function decider(id, statut) {
+    const d = demandes.find((x) => x.id === id);
+    d.statut = statut;
+    message = `Demande de ${personnes[d.qui]} (${d.motif}) : ${statut}.`;
+    afficher();
+  }
+  function annuler(id) {
+    const d = demandes.find((x) => x.id === id);
+    d.statut = 'Annulée';
+    message = `Demande « ${d.motif} » annulée.`;
+    afficher();
+  }
+  window.__aller = (chemin) => aller(chemin.includes('valider') ? 'valider' : 'mes');
+  document.getElementById('compte').addEventListener('change', () => { vue = estManager() ? 'valider' : 'mes'; afficher(); });
+  afficher();
+</script>

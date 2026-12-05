@@ -27,32 +27,37 @@ test('pages non testables', () => {
   assert.equal(etatOnglet('chrome://extensions', reglages).etat, 'interdit');
 });
 
-test('actions destructives et paiements demandent une validation en recette', () => {
-  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Supprimer mon adresse' }).decision, 'confirmer');
-  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Annuler la commande' }).decision, 'confirmer');
-  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Payer 49,90 €' }).decision, 'confirmer');
-  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Ajouter au panier' }).decision, 'ok');
-  assert.equal(verifierAction({ type: 'lire_page' }).decision, 'ok');
+test('actions destructives, paiements et envois en masse sont signalés comme risqués en recette', () => {
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Supprimer mon adresse' }).niveau, 'risque');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Annuler la commande' }).niveau, 'risque');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Payer 49,90 €' }).niveau, 'risque');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Envoyer un e-mail à tous' }).niveau, 'risque');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Ajouter au panier' }).niveau, 'normal');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Valider la demande' }).niveau, 'normal');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Annuler la demande QA-AUTO-congé' }).niveau, 'risque');
+  assert.equal(verifierAction({ type: 'lire_page' }).niveau, 'normal');
+  assert.equal(verifierAction({ type: 'audit_accessibilite' }).niveau, 'normal');
 });
 
 test('en production : lecture seule', () => {
   const prod = { prod: true };
-  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Voir le produit' }, prod).decision, 'ok');
-  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Payer' }, prod).decision, 'refuser');
-  assert.equal(verifierAction({ type: 'saisir', libelle: 'Email', texte: 'a@b.fr' }, prod).decision, 'refuser');
-  assert.equal(verifierAction({ type: 'naviguer' }, prod).decision, 'ok');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Voir le produit' }, prod).niveau, 'normal');
+  assert.equal(verifierAction({ type: 'cliquer', libelle: 'Payer' }, prod).niveau, 'refuser');
+  assert.equal(verifierAction({ type: 'saisir', libelle: 'Email', texte: 'a@b.fr' }, prod).niveau, 'refuser');
+  assert.equal(verifierAction({ type: 'naviguer' }, prod).niveau, 'normal');
 });
 
 test('seules les cartes de test déclarées peuvent être saisies', () => {
   const opts = { cartesTest: ['4242 4242 4242 4242'] };
-  assert.equal(verifierAction({ type: 'saisir', texte: '4242 4242 4242 4242' }, opts).decision, 'ok');
-  assert.equal(verifierAction({ type: 'saisir', texte: '4970 1012 3456 7890' }, opts).decision, 'refuser');
+  assert.equal(verifierAction({ type: 'saisir', texte: '4242 4242 4242 4242' }, opts).niveau, 'normal');
+  assert.equal(verifierAction({ type: 'saisir', texte: '4970 1012 3456 7890' }, opts).niveau, 'refuser');
 });
 
-test('requêtes API : lecture libre, écriture validée, autres domaines refusés', () => {
+test('requêtes API : recette seulement, DELETE risqué, production en lecture', () => {
   const onglet = 'https://recette.boutique.fr/compte';
-  assert.equal(verifierRequete({ methode: 'GET', url: 'https://recette.boutique.fr/api/orders?status=delivered' }, reglages, onglet).decision, 'ok');
-  assert.equal(verifierRequete({ methode: 'POST', url: 'https://recette.boutique.fr/api/cart' }, reglages, onglet).decision, 'confirmer');
-  assert.equal(verifierRequete({ methode: 'GET', url: 'https://evil.example.com/' }, reglages, onglet).decision, 'refuser');
-  assert.equal(verifierRequete({ methode: 'DELETE', url: 'https://www.boutique.fr/api/x' }, reglages, 'https://www.boutique.fr/').decision, 'refuser');
+  assert.equal(verifierRequete({ methode: 'GET', url: 'https://recette.boutique.fr/api/orders?status=delivered' }, reglages, onglet).niveau, 'normal');
+  assert.equal(verifierRequete({ methode: 'POST', url: 'https://recette.boutique.fr/api/cart' }, reglages, onglet).niveau, 'normal');
+  assert.equal(verifierRequete({ methode: 'DELETE', url: 'https://recette.boutique.fr/api/cart/1' }, reglages, onglet).niveau, 'risque');
+  assert.equal(verifierRequete({ methode: 'GET', url: 'https://evil.example.com/' }, reglages, onglet).niveau, 'refuser');
+  assert.equal(verifierRequete({ methode: 'POST', url: 'https://www.boutique.fr/api/x' }, reglages, 'https://www.boutique.fr/').niveau, 'refuser');
 });

@@ -34,8 +34,8 @@
 
     <div id="zone-demande" class="carte">
       <label for="demande">Ta demande de test</label>
-      <textarea id="demande" rows="3" placeholder="Ex. : vérifier qu'un client peut repasser une commande déjà livrée"></textarea>
-      <label class="case"><input type="checkbox" id="reexplorer"> Réexplorer le site (sinon la carte déjà faite est réutilisée)</label>
+      <textarea id="demande" rows="3" placeholder="Ex. : vérifier qu'un manager peut valider une demande de congés en attente"></textarea>
+      <label class="case"><input type="checkbox" id="reexplorer"> Réexplorer l'application (sinon son profil déjà fait est réutilisé)</label>
       <div id="modeles-utilises" class="discret"></div>
       <button id="btn-plan" class="principal">Préparer le plan</button>
     </div>
@@ -51,12 +51,30 @@
       </div>
     </div>
 
-    <div id="confirmation" class="carte alerte-carte cache">
-      <strong>Validation demandée</strong>
-      <p id="confirmation-texte"></p>
+    <div id="validation" class="carte validation cache">
+      <div class="validation-entete"><strong>Action à valider</strong> <span id="val-qui" class="discret"></span></div>
+      <p id="val-avertissement" class="avertissement cache"></p>
+      <p id="val-description" class="val-description"></p>
+      <p class="discret">Raison : <span id="val-raison"></span></p>
+      <div id="val-champs"></div>
+      <p class="discret" id="val-surligne">L'élément visé est surligné en orange dans la page.</p>
       <div class="boutons">
-        <button id="btn-autoriser">Autoriser cette action</button>
-        <button id="btn-refuser" class="principal">Refuser</button>
+        <button id="btn-valider" class="principal">Valider</button>
+        <button id="btn-refuser">Refuser</button>
+        <button id="btn-arreter-fiche">Arrêter la fiche</button>
+      </div>
+      <input type="text" id="val-commentaire" placeholder="Commentaire pour l'agent si tu refuses (facultatif)">
+    </div>
+
+    <div id="question" class="carte question cache">
+      <strong>Question de l'équipe</strong> <span id="q-qui" class="discret"></span>
+      <p id="q-texte" class="val-description"></p>
+      <p class="discret">Pistes déjà essayées : <span id="q-essais"></span></p>
+      <p class="discret" id="q-proposition"></p>
+      <textarea id="q-reponse" rows="2" placeholder="Ta réponse"></textarea>
+      <div class="boutons">
+        <button id="btn-repondre" class="principal">Répondre</button>
+        <button id="btn-passer">Passer (fiche bloquée)</button>
       </div>
     </div>
 
@@ -72,6 +90,16 @@
         <span><button id="btn-export-md">Markdown</button> <button id="btn-export-html">HTML</button></span>
       </div>
       <div id="rapport" class="rapport"></div>
+    </div>
+
+    <div id="zone-nettoyage" class="carte cache">
+      <h3>Données créées par l'équipe</h3>
+      <ul id="liste-donnees"></ul>
+      <p class="discret">Rien n'est supprimé sans toi. Le nettoyage est seulement proposé, et chaque suppression te sera montrée pour validation.</p>
+      <div class="boutons">
+        <button id="btn-nettoyer" class="principal">Lancer le nettoyage</button>
+        <button id="btn-garder">Garder ces données</button>
+      </div>
     </div>
   </section>
 
@@ -101,15 +129,24 @@
     </div>
 
     <div class="carte">
-      <h3>Modèles et coût</h3>
-      <label class="case"><input type="radio" name="mode-cout" value="moins-cher" checked> Le moins cher automatiquement (recommandé)</label>
-      <label class="case"><input type="radio" name="mode-cout" value="manuel"> Je choisis le modèle de chaque agent</label>
-      <table id="table-agents" class="table"></table>
+      <h3>Application ouverte : <span id="profil-hote">aucune</span></h3>
+      <label for="profil-comptes">Comptes de test (un par ligne, avec leur rôle)</label>
+      <textarea id="profil-comptes" rows="3" placeholder="camille.test / motdepasse : collaboratrice&#10;sam.test / motdepasse : manager"></textarea>
+      <label for="profil-texte">Profil de l'application (écrit par l'explorateur, modifiable)</label>
+      <textarea id="profil-texte" rows="6" placeholder="Rempli au premier test sur ce site"></textarea>
+      <p class="discret" id="profil-recettes"></p>
+    </div>
+
+    <div class="carte">
+      <h3>Agents de l'équipe</h3>
+      <p class="discret">Chaque agent a ses propres réglages. Toutes leurs actions sur l'application te sont soumises pour validation.</p>
+      <div id="agents-reglages"></div>
+    </div>
+
+    <div class="carte">
+      <h3>Coût et paiement</h3>
       <label for="plafond">Plafond de coût par test (USD)</label>
       <input type="number" id="plafond" min="0.01" step="0.05">
-      <label class="case"><input type="checkbox" id="captures"> Autoriser les captures d'écran (plus fiable, mais plus cher)</label>
-      <label for="max-tours">Nombre maximum d'actions par fiche</label>
-      <input type="number" id="max-tours" min="5" max="40">
       <label for="cartes-test">Cartes de paiement de test (une par ligne)</label>
       <textarea id="cartes-test" rows="3"></textarea>
     </div>

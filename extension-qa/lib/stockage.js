@@ -4,8 +4,7 @@
 export const REGLAGES_DEFAUT = {
   domainesRecette: [],
   domainesProd: [],
-  modeCout: 'moins-cher', // 'moins-cher' : choix automatique ; 'manuel' : modèle choisi par agent
-  modeles: {},
+  agents: {}, // réglages propres à chaque agent (voir parametresAgent dans campagne.js)
   plafondTest: 0.5, // USD
   captures: false, // les captures d'écran coûtent des jetons : désactivées par défaut
   maxTours: 15,
@@ -68,17 +67,29 @@ export async function enregistrerCles(cles, motDePasse) {
   await chrome.storage.local.set({ cles: paquet });
 }
 
-// ---------- Cartes du site (réutilisées pour ne pas réexplorer à chaque test) ----------
+// ---------- Profil de chaque application (réutilisé pour ne pas réexplorer à chaque test) ----------
+// { profil: texte de l'explorateur, comptes: comptes de test déclarés, recettes: [comment créer une donnée], date }
 
-export async function lireCarte(hote) {
-  const { cartes = {} } = await chrome.storage.local.get('cartes');
-  return cartes[hote] || null;
+export async function lireProfil(hote) {
+  const { profils = {} } = await chrome.storage.local.get('profils');
+  return profils[hote] || null;
 }
 
-export async function ecrireCarte(hote, carte) {
-  const { cartes = {} } = await chrome.storage.local.get('cartes');
-  cartes[hote] = { carte, date: new Date().toISOString() };
-  await chrome.storage.local.set({ cartes });
+export async function ecrireProfil(hote, maj) {
+  const { profils = {} } = await chrome.storage.local.get('profils');
+  profils[hote] = { profil: '', comptes: '', recettes: [], ...(profils[hote] || {}), ...maj, date: new Date().toISOString() };
+  await chrome.storage.local.set({ profils });
+  return profils[hote];
+}
+
+// Texte complet transmis aux agents.
+export function texteProfil(p) {
+  if (!p) return '';
+  return [
+    p.profil,
+    p.comptes ? `COMPTES DE TEST DÉCLARÉS :\n${p.comptes}` : '',
+    p.recettes?.length ? `COMMENT CRÉER (appris lors des tests précédents) :\n- ${p.recettes.join('\n- ')}` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 // ---------- Historique des coûts ----------

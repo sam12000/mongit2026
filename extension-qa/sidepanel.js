@@ -3,13 +3,13 @@
 import { appelerModele } from './lib/fournisseurs.js';
 import { MODELES, FOURNISSEURS, DATE_PRIX, trouverModele, moinsCher, calculerCout } from './lib/catalogue.js';
 import { AGENTS } from './lib/agents.js';
-import { Campagne, modelePourAgent, formaterCout } from './lib/campagne.js';
-import { executerOutil } from './lib/outils.js';
+import { Campagne, modelePourAgent, parametresAgent, formaterCout } from './lib/campagne.js';
+import { executerOutil, OUTILS } from './lib/outils.js';
 import { etatOnglet } from './lib/garde-fous.js';
 import { markdownVersHtml } from './lib/markdown.js';
 import {
   lireReglages, ecrireReglages, lirePaquetCles, enregistrerCles, dechiffrer,
-  lireCarte, ecrireCarte, lireHistorique, ajouterHistorique,
+  lireProfil, ecrireProfil, texteProfil, lireHistorique, ajouterHistorique,
 } from './lib/stockage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +21,8 @@ const etat = {
   onglet: null,
   campagne: null,
   plan: null,
-  carte: '',
+  profil: null,
+  donnees: [],
   demande: '',
   enCours: false,
   rapport: '',
@@ -91,6 +92,7 @@ async function majOnglet() {
   });
   $('confirmer-prod')?.addEventListener('change', majBoutonPlan);
   etat.etatOnglet = { etat: e, hote, permission };
+  await afficherProfil(e === 'interdit' ? '' : hote);
   majBoutonPlan();
 }
 
@@ -107,7 +109,8 @@ function majModelesUtilises() {
   const dispo = Object.keys(etat.cles).filter((f) => etat.cles[f]);
   if (!dispo.length) { $('modeles-utilises').textContent = 'Aucune clé API : ajoute-en une dans les réglages.'; return; }
   try {
-    const noms = Object.keys(AGENTS).map((id) => `${AGENTS[id].nom} : ${modelePourAgent(id, etat.reglages, etat.cles).nom}`);
+    const noms = Object.keys(AGENTS).filter((id) => parametresAgent(id, etat.reglages).actif)
+      .map((id) => `${AGENTS[id].nom} : ${modelePourAgent(id, etat.reglages, etat.cles).nom}`);
     $('modeles-utilises').textContent = `Modèles : ${noms.join(' · ')}`;
   } catch (e) {
     $('modeles-utilises').textContent = e.message;
@@ -132,7 +135,24 @@ $('btn-deverrouiller').addEventListener('click', async () => {
   }
 });
 
-// ---------- Campagne ----------
+// ---------- Profil de l'application ouverte ----------
+
+async function afficherProfil(hote) {
+  if (hote === etat.profilHote) return;
+  etat.profilHote = hote;
+  etat.profil = hote ? await lireProfil(hote) : null;
+  $('profil-hote').textContent = hote || 'aucune';
+  $('profil-comptes').value = etat.profil?.comptes || '';
+  $('profil-texte').value = etat.profil?.profil || '';
+  const recettes = etat.profil?.recettes || [];
+  $('profil-recettes').textContent = recettes.length
+    ? `Appris lors des tests précédents : ${recettes.join(' · ')}`
+    : '';
+  $('profil-comptes').disabled = !hote;
+  $('profil-texte').disabled = !hote;
+}
+
+// ---------- Journal ----------
 
 function journal(qui, texte) {
   const li = document.createElement('li');
@@ -143,42 +163,108 @@ function journal(qui, texte) {
   $('journal').prepend(li);
 }
 
-const ETAPES = { exploration: "L'explorateur cartographie le site…", plan: "L'orchestrateur découpe la demande en fiches…", controle: "L'orchestrateur contrôle les données utilisées…", rapport: 'Le rapporteur écrit le rapport…' };
+const ETAPES = {
+  exploration: "L'explorateur construit le profil de l'application…",
+  plan: "L'orchestrateur découpe la demande en fiches…",
+  controle: "L'orchestrateur contrôle les données utilisées…",
+  rapport: 'Le rapporteur écrit le rapport…',
+  nettoyage: "Nettoyage des données créées par l'équipe…",
+};
 
 function surEvenement(ev) {
   if (ev.type === 'cout') afficherCout(ev.cout);
   if (ev.type === 'etape') $('etape').textContent = ETAPES[ev.etape] || '';
   if (ev.type === 'journal') journal(ev.agent, ev.texte.slice(0, 300));
-  if (ev.type === 'action') journal(ev.agent, `${ev.outil} ${JSON.stringify(ev.args).slice(0, 120)}`);
+  if (ev.type === 'donnees' && ev.donnees.length) journal('Données créées', ev.donnees.join(' ; '));
   if (ev.type === 'fiche') {
     const el = document.querySelector(`[data-statut="${ev.id}"]`);
     if (el) { el.textContent = ev.statut; el.className = `statut ${ev.statut.split(' ')[0]}`; }
-    if (ev.resultat) journal(`Fiche ${ev.id}`, `${ev.resultat.resultat} · ${ev.resultat.donnee_utilisee || ''}`.slice(0, 300));
+    if (ev.resultat) journal(`Fiche ${ev.id}`, `${ev.resultat.resultat} · ${ev.resultat.donnee_utilisee || ev.resultat.details || ''}`.slice(0, 300));
   }
 }
 
-function demanderConfirmation(raison) {
-  $('confirmation-texte').textContent = raison;
-  $('confirmation').classList.remove('cache');
-  $('confirmation').scrollIntoView({ behavior: 'smooth' });
+// ---------- Validation de chaque action (non désactivable) ----------
+
+let validationEnCours = null; // fonction qui clôt la carte affichée
+
+function demanderValidation(carte) {
+  const zone = $('validation');
+  zone.classList.toggle('risque', carte.niveau === 'risque');
+  $('val-qui').textContent = `${carte.agent}${carte.ficheId ? ` · fiche ${carte.ficheId}` : ''}`;
+  $('val-description').textContent = carte.description;
+  $('val-raison').textContent = carte.raison;
+  $('val-avertissement').textContent = carte.niveau === 'risque' ? `Action sensible : ${carte.avertissement}` : '';
+  $('val-avertissement').classList.toggle('cache', carte.niveau !== 'risque');
+  $('val-surligne').classList.toggle('cache', !/élément|\[\d+\]/i.test(carte.description));
+  $('val-commentaire').value = '';
+  const champs = $('val-champs');
+  champs.innerHTML = '';
+  for (const [nom, valeur] of Object.entries(carte.modifiables || {})) {
+    const label = document.createElement('label');
+    label.textContent = `Modifier « ${nom} » avant de valider (facultatif)`;
+    const input = document.createElement(nom === 'corps' ? 'textarea' : 'input');
+    input.dataset.champ = nom;
+    input.value = valeur;
+    input.dataset.initial = valeur;
+    champs.append(label, input);
+  }
+  zone.classList.remove('cache');
+  zone.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $('btn-valider').focus();
+
   return new Promise((resolve) => {
-    const fin = (ok) => {
-      $('confirmation').classList.add('cache');
-      $('btn-autoriser').onclick = null;
-      $('btn-refuser').onclick = null;
-      journal('Toi', ok ? `autorisé : ${raison}` : `refusé : ${raison}`);
-      resolve(ok);
+    const fin = (choix) => {
+      zone.classList.add('cache');
+      validationEnCours = null;
+      ['btn-valider', 'btn-refuser', 'btn-arreter-fiche'].forEach((id) => { $(id).onclick = null; });
+      const libelles = { valider: 'validé', modifier: 'validé après modification', refuser: 'refusé', arreter: 'fiche arrêtée' };
+      journal('Toi', `${libelles[choix.decision]} : ${carte.description}`);
+      resolve(choix);
     };
-    $('btn-autoriser').onclick = () => fin(true);
-    $('btn-refuser').onclick = () => fin(false);
+    validationEnCours = fin;
+    $('btn-valider').onclick = () => {
+      const modifs = {};
+      champs.querySelectorAll('[data-champ]').forEach((i) => { if (i.value !== i.dataset.initial) modifs[i.dataset.champ] = i.value; });
+      fin(Object.keys(modifs).length ? { decision: 'modifier', args: modifs } : { decision: 'valider' });
+    };
+    $('btn-refuser').onclick = () => fin({ decision: 'refuser', commentaire: $('val-commentaire').value.trim() });
+    $('btn-arreter-fiche').onclick = () => fin({ decision: 'arreter' });
   });
 }
+
+// ---------- Question d'un agent (en dernier recours) ----------
+
+function demanderReponse(q) {
+  const zone = $('question');
+  $('q-qui').textContent = `${q.agent} · fiche ${q.ficheId}`;
+  $('q-texte').textContent = q.question;
+  $('q-essais').textContent = q.essais || 'non précisées';
+  $('q-proposition').textContent = q.proposition ? `Ce que l'agent propose : ${q.proposition}` : '';
+  $('q-reponse').value = '';
+  zone.classList.remove('cache');
+  zone.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $('q-reponse').focus();
+  return new Promise((resolve) => {
+    const fin = (reponse) => {
+      zone.classList.add('cache');
+      $('btn-repondre').onclick = null;
+      $('btn-passer').onclick = null;
+      journal('Toi', reponse ? `réponse à ${q.agent} : ${reponse}` : `question passée, fiche ${q.ficheId} bloquée`);
+      resolve(reponse);
+    };
+    $('btn-repondre').onclick = () => { const r = $('q-reponse').value.trim(); if (r) fin(r); else $('q-reponse').focus(); };
+    $('btn-passer').onclick = () => fin(null);
+  });
+}
+
+// ---------- Campagne ----------
 
 function nouvelleCampagne() {
   const tab = etat.onglet;
   const prod = etat.etatOnglet.etat === 'prod';
-  const ctxOnglet = (preuves) => ({
-    tabId: tab.id, reglages: etat.reglages, prod, preuves, confirmer: demanderConfirmation,
+  const ctxOnglet = ({ preuves = [], agent = '', ficheId = null } = {}) => ({
+    tabId: tab.id, reglages: etat.reglages, prod, preuves, agent, ficheId,
+    valider: demanderValidation,
     alerte: (t) => journal('Garde-fous', t),
   });
   return new Campagne({
@@ -186,8 +272,9 @@ function nouvelleCampagne() {
     cles: etat.cles,
     deps: {
       appeler: appelerModele,
-      executer: (nom, args, { preuves }) => executerOutil(nom, args, ctxOnglet(preuves)),
-      lirePage: async () => (await executerOutil('lire_page', {}, ctxOnglet([]))).texte,
+      executer: (nom, args, infos) => executerOutil(nom, args, ctxOnglet(infos)),
+      lirePage: async () => (await executerOutil('lire_page', {}, ctxOnglet())).texte,
+      demander: demanderReponse,
       evenement: surEvenement,
     },
   });
@@ -197,6 +284,7 @@ function verrouillerUi(enCours) {
   etat.enCours = enCours;
   $('btn-plan').disabled = enCours;
   $('btn-lancer').disabled = enCours;
+  $('btn-nettoyer').disabled = enCours;
   $('demande').disabled = enCours;
 }
 
@@ -204,23 +292,24 @@ $('btn-plan').addEventListener('click', async () => {
   etat.demande = $('demande').value.trim();
   if (!etat.demande) { $('demande').focus(); return; }
   verrouillerUi(true);
-  $('zone-plan').classList.add('cache');
-  $('zone-rapport').classList.add('cache');
+  ['zone-plan', 'zone-rapport', 'zone-nettoyage'].forEach((id) => $(id).classList.add('cache'));
   $('zone-suivi').classList.remove('cache');
   $('journal').innerHTML = '';
   const hote = etat.etatOnglet.hote;
   etat.campagne = nouvelleCampagne();
   afficherCout(etat.campagne.cout);
   try {
-    const existante = $('reexplorer').checked ? null : await lireCarte(hote);
-    if (existante) {
-      etat.carte = existante.carte;
-      journal('Explorateur', `carte du site réutilisée (faite le ${new Date(existante.date).toLocaleDateString('fr-FR')}) : aucun coût.`);
+    let p = await lireProfil(hote);
+    if (p?.profil && !$('reexplorer').checked) {
+      journal('Explorateur', `profil de l'application réutilisé (fait le ${new Date(p.date).toLocaleDateString('fr-FR')}) : aucun coût.`);
     } else {
-      etat.carte = await etat.campagne.explorer(hote, etat.demande);
-      await ecrireCarte(hote, etat.carte);
+      const texte = await etat.campagne.explorer(hote, etat.demande);
+      p = await ecrireProfil(hote, { profil: texte });
     }
-    etat.plan = await etat.campagne.planifier(etat.demande, etat.carte);
+    etat.profil = p;
+    etat.profilHote = null;
+    await afficherProfil(hote);
+    etat.plan = await etat.campagne.planifier(etat.demande, texteProfil(p));
     afficherPlan();
   } catch (e) {
     journal('Erreur', e.message);
@@ -241,7 +330,9 @@ function afficherPlan() {
     div.innerHTML = `<label class="fiche-titre"><input type="checkbox" checked data-fiche="${f.id}"> <span></span><span class="statut" data-statut="${f.id}">à lancer</span></label>
       <div class="fiche-detail discret"></div>`;
     div.querySelector('.fiche-titre span').textContent = `${f.id} · ${f.titre}`;
-    div.querySelector('.fiche-detail').textContent = `${AGENTS[f.agent].nom} (${modele.nom}) — Attendu : ${f.attendu} — Données : ${f.donnees_requises} — Exclues : ${f.donnees_exclues}`;
+    const prep = f.preparation && parametresAgent('preparateur-donnees', etat.reglages).actif
+      ? ' — Le préparateur rend d\'abord la donnée disponible (recherche, puis création QA-AUTO- si besoin).' : '';
+    div.querySelector('.fiche-detail').textContent = `${AGENTS[f.agent].nom} (${modele.nom}) — Attendu : ${f.attendu} — Données : ${f.donnees_requises} — Exclues : ${f.donnees_exclues}${prep}`;
     zone.append(div);
   }
   zone.querySelectorAll('input').forEach((c) => c.addEventListener('change', afficherEstimation));
@@ -251,8 +342,9 @@ function afficherPlan() {
 
 // Estimation avant lancement : 8 actions par fiche en moyenne, contexte compact.
 function estimer(fiches) {
-  const parFiche = (m) => calculerCout(m, { entree: 8 * 4500, sortie: 8 * 250 });
-  let total = fiches.reduce((s, f) => s + parFiche(modelePourAgent(f.agent, etat.reglages, etat.cles)), 0);
+  const parFiche = (id) => calculerCout(modelePourAgent(id, etat.reglages, etat.cles), { entree: 8 * 4500, sortie: 8 * 250 });
+  const avecPrep = parametresAgent('preparateur-donnees', etat.reglages).actif;
+  let total = fiches.reduce((s, f) => s + parFiche(f.agent) + (f.preparation && avecPrep ? parFiche('preparateur-donnees') : 0), 0);
   total += calculerCout(modelePourAgent('qa-orchestrateur', etat.reglages, etat.cles), { entree: 4000, sortie: 600 });
   total += calculerCout(modelePourAgent('rapporteur-qa', etat.reglages, etat.cles), { entree: 5000, sortie: 1500 });
   return total;
@@ -267,11 +359,19 @@ function afficherEstimation() {
   const est = estimer(fichesCochees());
   const deja = etat.campagne.cout.total;
   const plafond = Number(etat.reglages.plafondTest);
-  $('estimation').textContent = `Estimation : environ ${formaterCout(est)} (déjà dépensé : ${formaterCout(deja)}, plafond ${formaterCout(plafond)})`;
+  $('estimation').textContent = `Estimation : environ ${formaterCout(est)} (déjà dépensé : ${formaterCout(deja)}, plafond ${formaterCout(plafond)}). Chaque action te sera soumise avant d'être faite.`;
   $('estimation').classList.toggle('erreur', est + deja > plafond);
 }
 
 $('btn-annuler').addEventListener('click', () => { $('zone-plan').classList.add('cache'); etat.plan = null; });
+
+function afficherDonnees(donnees) {
+  etat.donnees = donnees;
+  const ul = $('liste-donnees');
+  ul.innerHTML = '';
+  for (const d of donnees) { const li = document.createElement('li'); li.textContent = d; ul.append(li); }
+  $('zone-nettoyage').classList.toggle('cache', !donnees.length);
+}
 
 $('btn-lancer').addEventListener('click', async () => {
   const fiches = fichesCochees();
@@ -280,15 +380,25 @@ $('btn-lancer').addEventListener('click', async () => {
   verrouillerUi(true);
   const hote = etat.etatOnglet.hote;
   try {
-    const { resultats, rapport } = await etat.campagne.executerPlan({ plan: { ...etat.plan, fiches }, carte: etat.carte, demande: etat.demande, hote });
+    const { resultats, rapport, donneesCreees } = await etat.campagne.executerPlan({
+      plan: { ...etat.plan, fiches }, profil: texteProfil(etat.profil), demande: etat.demande, hote,
+    });
     etat.rapport = rapport;
     $('rapport').innerHTML = markdownVersHtml(rapport);
     $('zone-rapport').classList.remove('cache');
+    // Ce que le préparateur a appris est gardé pour les prochains tests sur cette application.
+    if (etat.campagne.recettes.length) {
+      const deja = etat.profil?.recettes || [];
+      etat.profil = await ecrireProfil(hote, { recettes: [...new Set([...deja, ...etat.campagne.recettes])].slice(-20) });
+      etat.profilHote = null;
+      await afficherProfil(hote);
+    }
+    afficherDonnees(donneesCreees);
     const bilan = {};
     Object.values(resultats).forEach((r) => { bilan[r.resultat] = (bilan[r.resultat] || 0) + 1; });
     await ajouterHistorique({
       date: new Date().toISOString(), hote, demande: etat.demande, cout: etat.campagne.cout.total,
-      appels: etat.campagne.cout.appels, parAgent: etat.campagne.cout.parAgent, bilan,
+      appels: etat.campagne.cout.appels, parAgent: etat.campagne.cout.parAgent, bilan, donneesCreees,
     });
   } catch (e) {
     journal('Erreur', e.message);
@@ -298,7 +408,39 @@ $('btn-lancer').addEventListener('click', async () => {
   }
 });
 
-$('btn-arreter').addEventListener('click', () => { etat.campagne?.arreter(); journal('Toi', 'arrêt demandé : la fiche en cours se termine au prochain appel.'); });
+$('btn-arreter').addEventListener('click', () => {
+  etat.campagne?.arreter();
+  validationEnCours?.({ decision: 'arreter' });
+  journal('Toi', 'arrêt demandé : plus aucune action ne sera faite.');
+});
+
+// ---------- Nettoyage proposé (jamais automatique) ----------
+
+$('btn-garder').addEventListener('click', () => {
+  journal('Toi', `données gardées : ${etat.donnees.join(' ; ')}`);
+  $('zone-nettoyage').classList.add('cache');
+});
+
+$('btn-nettoyer').addEventListener('click', async () => {
+  if (!etat.donnees.length) return;
+  verrouillerUi(true);
+  // Le nettoyage a son propre petit budget : il ne doit pas être empêché par le plafond du test.
+  etat.campagne.plafond = etat.campagne.cout.total + Math.max(0.05, Number(etat.reglages.plafondTest) * 0.2);
+  etat.campagne.arretDemande = false;
+  try {
+    const r = await etat.campagne.nettoyer(etat.donnees, texteProfil(etat.profil));
+    journal('Nettoyage', `${r.resultat} · ${r.details || ''}`.slice(0, 300));
+    const ajout = `\n\n## Nettoyage\n\nRésultat : ${r.resultat}. ${r.details || ''}\n`;
+    etat.rapport += ajout;
+    $('rapport').innerHTML = markdownVersHtml(etat.rapport);
+    if (r.resultat === 'RÉUSSI') afficherDonnees([]);
+  } catch (e) {
+    journal('Erreur', e.message);
+  } finally {
+    $('etape').textContent = '';
+    verrouillerUi(false);
+  }
+});
 
 // ---------- Export du rapport ----------
 
@@ -325,9 +467,12 @@ $('btn-export-html').addEventListener('click', () => {
 // ---------- Réglages ----------
 
 const lignes = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
+const echapperHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const OBLIGATOIRES = ['qa-orchestrateur', 'rapporteur-qa']; // sans eux, pas de plan ni de rapport
 
 function optionsModeles(selection) {
-  return Object.entries(FOURNISSEURS).map(([f, nom]) => `<optgroup label="${nom}">${
+  const auto = `<option value="auto" ${selection === 'auto' ? 'selected' : ''}>Automatique : le moins cher adapté</option>`;
+  return auto + Object.entries(FOURNISSEURS).map(([f, nom]) => `<optgroup label="${nom}">${
     MODELES.filter((m) => m.fournisseur === f).map((m) => {
       const p = trouverModele(f, m.id, etat.reglages.prixPerso);
       const val = `${f}:${m.id}`;
@@ -335,21 +480,60 @@ function optionsModeles(selection) {
     }).join('')}</optgroup>`).join('');
 }
 
-function remplirTableAgents() {
-  const manuel = document.querySelector('[name=mode-cout]:checked').value === 'manuel';
-  const dispo = Object.keys(etat.cles).filter((f) => etat.cles[f]);
-  const rows = Object.entries(AGENTS).map(([id, a]) => {
-    let cellule;
-    if (manuel) {
-      const c = etat.reglages.modeles[id];
-      cellule = `<select data-agent="${id}">${optionsModeles(c ? `${c.fournisseur}:${c.modele}` : '')}</select>`;
-    } else {
-      const m = moinsCher(a.gamme, dispo, { vision: etat.reglages.captures && a.outils.includes('capture'), prixPerso: etat.reglages.prixPerso });
-      cellule = m ? `${m.nom} <span class="discret">(${m.entree} / ${m.sortie} $)</span>` : '<span class="discret">aucune clé</span>';
-    }
-    return `<tr><td>${a.nom}<br><span class="discret">${a.gamme === 'eco' ? 'économique' : 'raisonnement'}</span></td><td>${cellule}</td></tr>`;
+function resumeModele(id) {
+  try { return modelePourAgent(id, etat.reglages, etat.cles).nom; } catch { return 'aucune clé'; }
+}
+
+function remplirAgents() {
+  const zone = $('agents-reglages');
+  zone.innerHTML = '';
+  for (const [id, a] of Object.entries(AGENTS)) {
+    const p = parametresAgent(id, etat.reglages);
+    const sel = p.modele === 'auto' ? 'auto' : `${p.modele.fournisseur}:${p.modele.modele}`;
+    const outille = a.outils.length > 0;
+    const d = document.createElement('details');
+    d.className = 'agent';
+    d.dataset.agentId = id;
+    d.innerHTML = `<summary><span>${echapperHtml(a.nom)}${p.actif ? '' : ' <em>(désactivé)</em>'}</span><span class="discret">${echapperHtml(resumeModele(id))}</span></summary>
+      ${OBLIGATOIRES.includes(id) ? '<p class="discret">Toujours actif.</p>' : `<label class="case"><input type="checkbox" data-p="actif" ${p.actif ? 'checked' : ''}> Actif</label>`}
+      <label>Modèle</label>
+      <select data-p="modele">${optionsModeles(sel)}</select>
+      <label>Consignes en plus (ajoutées à sa méthode)</label>
+      <textarea data-p="consignes" rows="2" placeholder="Ex. : toujours tester aussi en anglais">${echapperHtml(p.consignes)}</textarea>
+      ${outille ? `<label>Outils autorisés</label>
+      <div class="outils">${a.outils.map((o) => `<label class="case"><input type="checkbox" data-outil="${o}" ${p.outils.includes(o) ? 'checked' : ''} ${o === 'terminer' ? 'disabled' : ''}> ${o}${OUTILS[o] && ['cliquer', 'saisir', 'choisir', 'naviguer', 'requete_api'].includes(o) ? ' ✋' : ''}</label>`).join('')}</div>
+      <p class="discret">✋ : action soumise à ta validation à chaque fois.</p>
+      <div class="deux">
+        <div><label>Actions max par fiche</label><input type="number" data-p="maxActions" min="3" max="60" value="${p.maxActions}"></div>
+        <div><label>Pistes avant de te demander</label><input type="number" data-p="maxStrategies" min="1" max="10" value="${p.maxStrategies}"></div>
+      </div>
+      <div class="deux">
+        <div><label>Budget par fiche (USD)</label><input type="number" data-p="budgetFiche" min="0.01" step="0.01" value="${p.budgetFiche}"></div>
+        <div>${a.outils.includes('capture') ? `<label class="case"><input type="checkbox" data-p="captures" ${p.captures ? 'checked' : ''}> Captures d'écran (plus cher)</label>` : ''}</div>
+      </div>` : ''}`;
+    zone.append(d);
+  }
+}
+
+function lireAgents() {
+  const agents = {};
+  document.querySelectorAll('details.agent').forEach((d) => {
+    const id = d.dataset.agentId;
+    const p = parametresAgent(id, etat.reglages);
+    const champ = (n) => d.querySelector(`[data-p="${n}"]`);
+    if (champ('actif')) p.actif = champ('actif').checked;
+    const m = champ('modele').value;
+    if (m === 'auto') p.modele = 'auto';
+    else { const [fournisseur, ...reste] = m.split(':'); p.modele = { fournisseur, modele: reste.join(':') }; }
+    p.consignes = champ('consignes').value.trim();
+    if (d.querySelector('[data-outil]')) p.outils = [...d.querySelectorAll('[data-outil]')].filter((c) => c.checked).map((c) => c.dataset.outil);
+    if (champ('maxActions')) p.maxActions = Math.min(60, Math.max(3, Number(champ('maxActions').value) || 15));
+    if (champ('maxStrategies')) p.maxStrategies = Math.min(10, Math.max(1, Number(champ('maxStrategies').value) || 3));
+    if (champ('budgetFiche')) p.budgetFiche = Math.max(0.01, Number(champ('budgetFiche').value) || 0.1);
+    if (champ('captures')) p.captures = champ('captures').checked;
+    agents[id] = p;
   });
-  $('table-agents').innerHTML = `<tr><th>Agent</th><th>Modèle</th></tr>${rows.join('')}`;
+  return agents;
 }
 
 function remplirReglages() {
@@ -362,21 +546,17 @@ function remplirReglages() {
   }
   $('chiffrer').checked = !!etat.paquet?.chiffre;
   $('mdp-chiffrer').classList.toggle('cache', !$('chiffrer').checked);
-  document.querySelector(`[name=mode-cout][value="${r.modeCout}"]`).checked = true;
   $('plafond').value = r.plafondTest;
-  $('captures').checked = r.captures;
-  $('max-tours').value = r.maxTours;
   $('cartes-test').value = r.cartesTest.join('\n');
   $('date-prix').textContent = new Date(DATE_PRIX).toLocaleDateString('fr-FR');
   $('table-prix').innerHTML = `<tr><th>Modèle</th><th>Entrée</th><th>Sortie</th></tr>${MODELES.map((m) => {
     const p = trouverModele(m.fournisseur, m.id, r.prixPerso);
     return `<tr><td>${m.nom}</td><td><input type="number" step="0.01" min="0" data-prix="${m.fournisseur}:${m.id}:entree" value="${p.entree}"></td><td><input type="number" step="0.01" min="0" data-prix="${m.fournisseur}:${m.id}:sortie" value="${p.sortie}"></td></tr>`;
   }).join('')}`;
-  remplirTableAgents();
+  remplirAgents();
   afficherCout(etat.campagne?.cout || { total: 0, appels: 0, jetonsEntree: 0, jetonsSortie: 0 });
 }
 
-document.querySelectorAll('[name=mode-cout]').forEach((r) => r.addEventListener('change', remplirTableAgents));
 $('chiffrer').addEventListener('change', () => $('mdp-chiffrer').classList.toggle('cache', !$('chiffrer').checked));
 
 $('btn-enregistrer').addEventListener('click', async () => {
@@ -388,15 +568,8 @@ $('btn-enregistrer').addEventListener('click', async () => {
   const r = etat.reglages;
   r.domainesRecette = recette;
   r.domainesProd = lignes($('domaines-prod').value);
-  r.modeCout = document.querySelector('[name=mode-cout]:checked').value;
-  r.modeles = {};
-  document.querySelectorAll('[data-agent]').forEach((s) => {
-    const [fournisseur, ...reste] = s.value.split(':');
-    r.modeles[s.dataset.agent] = { fournisseur, modele: reste.join(':') };
-  });
+  r.agents = lireAgents();
   r.plafondTest = Math.max(0.01, Number($('plafond').value) || 0.5);
-  r.captures = $('captures').checked;
-  r.maxTours = Math.min(40, Math.max(5, Number($('max-tours').value) || 15));
   r.cartesTest = lignes($('cartes-test').value);
   r.prixPerso = {};
   document.querySelectorAll('[data-prix]').forEach((i) => {
@@ -406,6 +579,9 @@ $('btn-enregistrer').addEventListener('click', async () => {
     if (base && v !== base[champ]) r.prixPerso[`${f}:${id}`] = { ...(r.prixPerso[`${f}:${id}`] || {}), [champ]: v };
   });
   await ecrireReglages(r);
+  if (etat.profilHote) {
+    etat.profil = await ecrireProfil(etat.profilHote, { comptes: $('profil-comptes').value.trim(), profil: $('profil-texte').value.trim() });
+  }
 
   let message = 'Réglages enregistrés.';
   if (etat.verrouille) {
@@ -425,7 +601,7 @@ $('btn-enregistrer').addEventListener('click', async () => {
     }
   }
   $('enregistre').textContent = message;
-  remplirTableAgents();
+  remplirAgents();
   majOnglet();
 });
 

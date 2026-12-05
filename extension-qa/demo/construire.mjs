@@ -25,10 +25,11 @@ let code = MODULES.map((f) => `// ===== ${f} =====\n${sansModules(lire(f))}`).jo
 code = code.replace('function telecharger(nom, contenu, type) {',
   "function telecharger(nom, contenu, type) {\n  if (window.__DEMO) { navigator.clipboard.writeText(contenu).then(() => journal('Démo', `${nom} copié dans le presse-papiers.`), () => journal('Démo', 'copie refusée par le navigateur.')); return; }");
 
-// Boutique fictive + fonctions d'action de page, chargées dans le cadre.
+// Applications fictives + fonctions d'action de page, chargées dans le cadre.
 const actions = `<script>${sansModules(lire('lib/page-actions.js'))}
-window.__actions = { instantanePage, decrireRef, cliquerRef, saisirRef, choisirRef, defiler, mesuresPerf, requeteDepuisPage };<\/script>`;
-const boutique = JSON.stringify(readFileSync(join(ici, 'boutique.html'), 'utf8') + actions).replace(/<\/script/gi, '<\\/script');
+window.__actions = { instantanePage, decrireRef, cliquerRef, saisirRef, choisirRef, defiler, mesuresPerf, requeteDepuisPage, surligner, auditAccessibilite };<\/script>`;
+const pages = Object.fromEntries(['boutique', 'rh', 'banque'].map((a) => [a, readFileSync(join(ici, `${a}.html`), 'utf8') + actions]));
+const pagesJson = JSON.stringify(pages).replace(/<\/script/gi, '<\\/script');
 
 const html = lire('sidepanel.html');
 const corpsPanneau = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
@@ -42,7 +43,7 @@ const page = `<!DOCTYPE html>
 <style>
 /* VOICE : outil de travail, sobre et précis.
    IDEA : un navigateur avec le panneau latéral de l'extension ouvert sur le site de recette.
-   PICTURE : la boutique testée à gauche, l'équipe d'agents qui agit dessus à droite.
+   PICTURE : l'application testée à gauche, l'équipe d'agents qui agit dessus à droite.
    COLOUR and TYPE : celles du panneau (bleu d'action, vert recette, rouge production), system-ui.
    LAYOUT : deux colonnes au-dessus de 900 px, empilées en dessous. */
 ${lire('sidepanel.css')}
@@ -70,16 +71,19 @@ body { overflow: hidden; }
 </head>
 <body>
 <div class="demo">
-  <div class="demo-titre"><strong>Équipe QA, version démo</strong><span>Boutique fictive Maison Lumen et faux modèles Claude, OpenAI et Gemini : aucun appel réel, aucune clé. Essaie « vérifier qu'un client peut repasser une commande déjà livrée ».</span></div>
+  <div class="demo-titre"><strong>Équipe QA, version démo</strong><span>Trois applications fictives et faux modèles Claude, OpenAI et Gemini : aucun appel réel, aucune clé. Chaque action des agents t'est soumise : clique sur Valider pour la laisser faire.</span></div>
   <div class="navigateur">
     <div class="barre">
-      <span id="adresse" class="adresse">https://recette.maison-lumen.fr/compte/commandes</span>
+      <label class="case" style="margin:0">Application
+        <select id="choix-app"><option value="rh">RH congés (donnée à fabriquer)</option><option value="banque">Banque (donnée à fabriquer)</option><option value="boutique">Boutique (donnée existante)</option></select>
+      </label>
+      <span id="adresse" class="adresse">https://recette.horizon-rh.fr/conges/a-valider</span>
       <span id="badge" class="badge" style="background:#2e7d32">OK</span>
       <label class="case" style="margin:0">Site
         <select id="choix-site"><option value="recette">recette</option><option value="prod">production</option></select>
       </label>
     </div>
-    <iframe id="boutique" title="Site de recette Maison Lumen"></iframe>
+    <iframe id="boutique" title="Application de recette testée"></iframe>
   </div>
   <div id="panneau">
 ${corpsPanneau}
@@ -87,14 +91,18 @@ ${corpsPanneau}
 </div>
 <script>
 ${lire('demo/shim.js')}
-document.getElementById('boutique').srcdoc = ${boutique};
-document.getElementById('choix-site').addEventListener('change', (e) => {
-  window.__changerSite(e.target.value);
-  const prod = e.target.value === 'prod';
+window.__PAGES = ${pagesJson};
+document.getElementById('boutique').srcdoc = window.__PAGES.rh;
+document.getElementById('demande').value = window.__APPS.rh.demande;
+const changer = () => {
+  const site = document.getElementById('choix-site').value;
+  window.__changerSite(document.getElementById('choix-app').value, site);
   const b = document.getElementById('badge');
-  b.textContent = prod ? 'PROD' : 'OK';
-  b.style.background = prod ? '#c62828' : '#2e7d32';
-});
+  b.textContent = site === 'prod' ? 'PROD' : 'OK';
+  b.style.background = site === 'prod' ? '#c62828' : '#2e7d32';
+};
+document.getElementById('choix-site').addEventListener('change', changer);
+document.getElementById('choix-app').addEventListener('change', changer);
 </script>
 <script type="module">
 {

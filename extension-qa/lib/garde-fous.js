@@ -48,46 +48,51 @@ export function etatOnglet(url, reglages) {
   return { etat: ressembleProd(hote, reglages) ? 'prod' : 'inconnu', hote };
 }
 
-const MOTS_DESTRUCTIFS = /\b(supprimer|suppression|effacer|delete|remove|retirer|vider|clear|r[ée]silier|d[ée]sinscri\w*|unsubscribe|d[ée]sactiver|fermer (mon|le) compte|annuler (la|ma|cette) commande|cancel( order)?|rembourser|refund)\b/i;
+const MOTS_DESTRUCTIFS = /\b(supprimer|suppression|effacer|delete|remove|retirer|vider|clear|purger|r[ée]silier|d[ée]sinscri\w*|unsubscribe|d[ée]sactiver|fermer (mon|le) compte|annuler (la|ma|cette) (commande|demande|r[ée]servation|inscription)|cancel( order)?|rembourser|refund)\b/i;
 const MOTS_PAIEMENT = /\b(payer|paiement|pay( now)?|acheter|buy|commander|valider (la|ma) commande|confirmer (la|ma) commande|confirmer (le )?paiement|place order|checkout)\b/i;
+const MOTS_MASSE_ENVOI = /\b(tout s[ée]lectionner|pour tous|en masse|bulk|select all|envoyer (un |l'|le |les )?(e-?mail|mail|sms|message|newsletter|notification)s?|send (email|sms)|exporter|export)\b/i;
 
-// Décide si une action sur la page peut être faite.
-// Retourne { decision: 'ok' | 'confirmer' | 'refuser', raison }
+// Niveau d'une action avant de la montrer à la personne (qui valide TOUTES les actions).
+// Retourne { niveau: 'normal' | 'risque' | 'refuser', raison }
+//   normal  : carte de validation ordinaire
+//   risque  : carte rouge avec avertissement (suppression, paiement, masse, envoi réel)
+//   refuser : interdit même si la personne valide (carte non test, écriture en production)
 export function verifierAction({ type, libelle = '', texte = '' }, { prod = false, cartesTest = [] } = {}) {
-  const lecture = ['lire_page', 'capture', 'defiler', 'attendre', 'mesures_perf', 'entetes_securite'].includes(type);
-  if (lecture) return { decision: 'ok' };
+  const lecture = ['lire_page', 'capture', 'defiler', 'mesures_perf', 'entetes_securite', 'audit_accessibilite'].includes(type);
+  if (lecture) return { niveau: 'normal' };
 
   if (type === 'saisir') {
     const chiffres = texte.replace(/[\s-]/g, '');
     if (/^\d{13,19}$/.test(chiffres) && !cartesTest.map((c) => c.replace(/[\s-]/g, '')).includes(chiffres)) {
-      return { decision: 'refuser', raison: 'Numéro de carte qui ne fait pas partie des cartes de test déclarées.' };
+      return { niveau: 'refuser', raison: 'Numéro de carte qui ne fait pas partie des cartes de test déclarées.' };
     }
   }
 
+  const sensible = MOTS_DESTRUCTIFS.test(libelle) || MOTS_PAIEMENT.test(libelle) || MOTS_MASSE_ENVOI.test(libelle);
   if (prod) {
-    if (type === 'naviguer') return { decision: 'ok' };
-    if (type === 'cliquer' && !MOTS_DESTRUCTIFS.test(libelle) && !MOTS_PAIEMENT.test(libelle)) return { decision: 'ok' };
-    return { decision: 'refuser', raison: 'Production : seules la lecture, la navigation et les clics sans effet sont permis.' };
+    if (type === 'naviguer') return { niveau: 'normal' };
+    if (type === 'cliquer' && !sensible) return { niveau: 'normal' };
+    return { niveau: 'refuser', raison: 'Production : seules la lecture, la navigation et les clics sans effet sont permis.' };
   }
 
   if (type === 'cliquer' || type === 'choisir') {
-    if (MOTS_DESTRUCTIFS.test(libelle)) return { decision: 'confirmer', raison: `Action qui peut supprimer ou annuler : « ${libelle} ».` };
-    if (MOTS_PAIEMENT.test(libelle)) return { decision: 'confirmer', raison: `Action de paiement ou de commande : « ${libelle} ».` };
+    if (MOTS_DESTRUCTIFS.test(libelle)) return { niveau: 'risque', raison: `Peut supprimer ou annuler des données : « ${libelle} ».` };
+    if (MOTS_PAIEMENT.test(libelle)) return { niveau: 'risque', raison: `Paiement ou commande : « ${libelle} ». Seules les cartes de test sont acceptées.` };
+    if (MOTS_MASSE_ENVOI.test(libelle)) return { niveau: 'risque', raison: `Action en masse, envoi réel ou export : « ${libelle} ».` };
   }
-  return { decision: 'ok' };
+  return { niveau: 'normal' };
 }
 
-// Requêtes API du testeur API : lecture libre, écriture sur confirmation, rien hors recette.
+// Requêtes API : uniquement vers la recette ; DELETE signalé comme risqué ; lecture seule en production.
 export function verifierRequete({ methode = 'GET', url }, reglages, urlOnglet) {
   const hote = hoteDe(url);
-  if (!hote || hote !== hoteDe(urlOnglet) && !estDomaineRecette(hote, reglages)) {
-    return { decision: 'refuser', raison: `Domaine non autorisé : ${hote || url}` };
+  const m = methode.toUpperCase();
+  if (!hote || (hote !== hoteDe(urlOnglet) && !estDomaineRecette(hote, reglages))) {
+    return { niveau: 'refuser', raison: `Domaine non autorisé : ${hote || url}` };
   }
   if (etatOnglet(url, reglages).etat === 'prod') {
-    return ['GET', 'HEAD'].includes(methode.toUpperCase())
-      ? { decision: 'ok' }
-      : { decision: 'refuser', raison: 'Production : requêtes en lecture seule.' };
+    return ['GET', 'HEAD'].includes(m) ? { niveau: 'normal' } : { niveau: 'refuser', raison: 'Production : requêtes en lecture seule.' };
   }
-  if (['GET', 'HEAD', 'OPTIONS'].includes(methode.toUpperCase())) return { decision: 'ok' };
-  return { decision: 'confirmer', raison: `Requête ${methode.toUpperCase()} qui peut modifier des données : ${url}` };
+  if (m === 'DELETE') return { niveau: 'risque', raison: `Requête DELETE : suppression de données (${url}).` };
+  return { niveau: 'normal' };
 }

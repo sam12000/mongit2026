@@ -40,7 +40,18 @@ button:disabled { opacity: .5; cursor: default; }
 .bandeau.prod { background: var(--alerte); border-color: var(--alerte); color: #fff; font-weight: 600; }
 .bandeau.prod label { color: #fff; font-weight: 400; }
 .bandeau button { margin-top: 6px; }
-.alerte-carte { border: 2px solid var(--attention); }
+.validation { border: 2px solid var(--accent); position: sticky; top: 92px; z-index: 1; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.validation.risque { border-color: var(--alerte); }
+.validation-entete { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.val-description { font-size: 14px; font-weight: 600; margin: 8px 0 4px; }
+.avertissement { background: var(--alerte); color: #fff; padding: 6px 8px; border-radius: 6px; margin: 8px 0 0; }
+#val-commentaire { margin-top: 8px; }
+.question { border: 2px solid var(--attention); }
+details.agent { border-top: 1px solid var(--bord); padding: 6px 0; }
+details.agent summary { cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+details.agent summary .discret { text-align: right; }
+.outils { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
+.deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
 .fiche { border-top: 1px solid var(--bord); padding: 8px 0; }
 .fiche:first-child { border-top: none; }
 .fiche-titre { display: flex; gap: 6px; align-items: baseline; font-weight: 600; }
