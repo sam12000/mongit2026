@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .venv/
+interface/.env
+interface/reglages.json
+interface/node_modules/
+qa-output/interface/

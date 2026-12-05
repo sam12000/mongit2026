@@ -119,3 +119,9 @@ Utilisation, dans Claude Code à la racine du dépôt :
 ```
 
 Tous les agents suivent `.claude/qa/methode-commune.md`.
+
+### Interface web avec d'autres LLM que Claude
+
+Le dossier `interface/` donne la même équipe dans une page web locale, avec le choix du LLM
+pour chaque agent (Claude, OpenAI, Gemini, Mistral, Groq, Ollama). Mode d'emploi :
+[interface/README.md](interface/README.md).

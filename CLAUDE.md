@@ -21,3 +21,12 @@
   (orchestration, exploration, données, fonctionnel, API, mobile, sécurité), Opus en dernier recours.
 - Sorties : `qa-output/` (cible, profil-app, orchestre, couverture, missions, donnees, resultats,
   preuves, rapport).
+
+## Interface web (plusieurs LLM)
+
+- Dossier `interface/` : application web locale (`cd interface && npm install && npm start`, puis
+  http://localhost:4317). Fournisseurs : Claude, OpenAI, Gemini, Mistral, Groq, Ollama.
+- Les agents de l'interface relisent `.claude/agents/*.md` et la méthode commune : modifier un
+  agent ici le modifie dans les deux usages.
+- Clés dans `interface/.env` (ignoré par git). Tests : `cd interface && npm test`.
+- Mobile et logiciel de bureau : hors interface, passer par `/tester` dans Claude Code.

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orchestre de test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="haut">
+  <div class="marque">Orchestre de test</div>
+  <nav class="etapes" aria-label="Étapes">
+    <button data-vue="outil" class="etape"><b>1</b> Outil à tester</button>
+    <button data-vue="orchestre" class="etape"><b>2</b> Orchestre</button>
+    <button data-vue="missions" class="etape"><b>3</b> Missions</button>
+    <button data-vue="couverture" class="etape"><b>4</b> Couverture et rapport</button>
+  </nav>
+  <div class="droite">
+    <span id="cout" class="cout" title="Coût du test en cours">0,000 $</span>
+    <button data-vue="reglages" class="lien">Réglages</button>
+  </div>
+</header>
+
+<div id="bandeau" class="bandeau" hidden></div>
+<section id="attente" class="attente" aria-live="polite" hidden></section>
+
+<main>
+  <section id="v-outil" class="vue">
+    <h1>Quel outil veux-tu tester ?</h1>
+    <p class="aide">Site web ou API. L'orchestre l'explore, puis te propose une équipe d'agents avant de lancer quoi que ce soit.</p>
+    <form id="f-outil" class="colonne">
+      <label for="cible">Adresse de l'outil (environnement de recette)</label>
+      <input id="cible" type="url" required placeholder="https://recette.exemple.fr ou https://api.recette.exemple.fr/openapi.json">
+      <label for="attendu">Ce que tu attends</label>
+      <textarea id="attendu" rows="3" placeholder="tout tester, ou une fonctionnalité précise, ou une version"></textarea>
+      <div class="boutons"><button class="principal" type="submit">Analyser l'outil</button></div>
+      <p id="msg-outil" class="msg" role="status"></p>
+    </form>
+    <div id="confirmer" class="carte alerte" hidden>
+      <h3>Cette adresse n'est pas déclarée comme recette</h3>
+      <p id="confirmer-texte"></p>
+      <div class="boutons">
+        <button id="b-recette" class="principal" type="button">C'est bien une recette</button>
+        <button id="b-lecture" type="button">Tester en lecture seule</button>
+        <button id="b-annuler" class="lien" type="button">Annuler</button>
+      </div>
+    </div>
+    <div id="vide-cles" class="carte" hidden>
+      <h3>Aucun fournisseur de LLM n'est configuré</h3>
+      <p>Ajoute au moins une clé (Claude, OpenAI, Gemini, Mistral, Groq) ou active Ollama dans les réglages.</p>
+      <div class="boutons"><button data-vue="reglages" class="principal">Ouvrir les réglages</button></div>
+    </div>
+  </section>
+
+  <section id="v-orchestre" class="vue" hidden>
+    <h1>L'orchestre proposé</h1>
+    <div id="orchestre"></div>
+  </section>
+
+  <section id="v-missions" class="vue" hidden>
+    <h1>Missions en cours</h1>
+    <div class="deux">
+      <div id="missions"></div>
+      <aside><h2>Journal</h2><ol id="journal" class="journal"></ol></aside>
+    </div>
+  </section>
+
+  <section id="v-couverture" class="vue" hidden>
+    <h1>Couverture et rapport</h1>
+    <div id="couverture"></div>
+  </section>
+
+  <section id="v-reglages" class="vue" hidden>
+    <h1>Réglages</h1>
+    <div id="reglages"></div>
+  </section>
+</main>
+
+<dialog id="detail"><form method="dialog"><div id="detail-corps"></div><div class="boutons"><button class="principal">Fermer</button></div></form></dialog>
+<script src="app.js"></script>
+</body>
+</html>
