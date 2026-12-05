@@ -115,3 +115,10 @@ Gemini (format des requêtes, outils, usage et coût), choix du modèle le moins
 | `lib/outils.js`, `lib/page-actions.js` | Outils des agents et actions dans la page |
 | `lib/garde-fous.js` | Domaines, production, actions sensibles, cartes |
 | `lib/stockage.js` | Réglages, clés chiffrées, cartes du site, historique des coûts |
+
+## Version démo en une page HTML
+
+`demo/equipe-qa-demo.html` : le panneau complet dans une seule page, sur une boutique fictive
+(Maison Lumen) avec de faux modèles Claude, OpenAI et Gemini. Aucun appel réseau, aucune clé.
+Un sélecteur « Site » passe de la recette à la production pour voir l'alerte rouge.
+Pour la régénérer après une modification : `node demo/construire.mjs`.
