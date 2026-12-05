@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Équipe QA</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <div class="titre">Équipe QA</div>
+    <div id="compteur" class="compteur" title="Coût mesuré à partir des jetons renvoyés par chaque fournisseur">
+      <div class="compteur-ligne"><span id="cout-total">0 $</span> <span class="discret">/ plafond <span id="cout-plafond">0,50 $</span></span></div>
+      <div class="jauge"><div id="jauge-barre"></div></div>
+      <div class="discret" id="cout-detail">0 appel</div>
+    </div>
+  </header>
+
+  <nav>
+    <button class="onglet actif" data-vue="tester">Tester</button>
+    <button class="onglet" data-vue="reglages">Réglages</button>
+    <button class="onglet" data-vue="historique">Coûts</button>
+  </nav>
+
+  <!-- ===== Tester ===== -->
+  <section id="vue-tester" class="vue">
+    <div id="bandeau" class="bandeau"></div>
+
+    <div id="deverrouiller" class="carte cache">
+      <p>Tes clés API sont chiffrées. Saisis ton mot de passe pour les déverrouiller.</p>
+      <input type="password" id="mdp-ouvrir" placeholder="Mot de passe">
+      <button id="btn-deverrouiller">Déverrouiller</button>
+      <p id="mdp-erreur" class="erreur"></p>
+    </div>
+
+    <div id="zone-demande" class="carte">
+      <label for="demande">Ta demande de test</label>
+      <textarea id="demande" rows="3" placeholder="Ex. : vérifier qu'un client peut repasser une commande déjà livrée"></textarea>
+      <label class="case"><input type="checkbox" id="reexplorer"> Réexplorer le site (sinon la carte déjà faite est réutilisée)</label>
+      <div id="modeles-utilises" class="discret"></div>
+      <button id="btn-plan" class="principal">Préparer le plan</button>
+    </div>
+
+    <div id="zone-plan" class="carte cache">
+      <h3>Plan proposé</h3>
+      <p id="comprehension" class="discret"></p>
+      <div id="fiches"></div>
+      <p id="estimation" class="estimation"></p>
+      <div class="boutons">
+        <button id="btn-lancer" class="principal">Lancer les fiches cochées</button>
+        <button id="btn-annuler">Annuler</button>
+      </div>
+    </div>
+
+    <div id="confirmation" class="carte alerte-carte cache">
+      <strong>Validation demandée</strong>
+      <p id="confirmation-texte"></p>
+      <div class="boutons">
+        <button id="btn-autoriser">Autoriser cette action</button>
+        <button id="btn-refuser" class="principal">Refuser</button>
+      </div>
+    </div>
+
+    <div id="zone-suivi" class="carte cache">
+      <div class="entete-suivi"><h3>Suivi</h3><button id="btn-arreter">Arrêter</button></div>
+      <div id="etape" class="discret"></div>
+      <ul id="journal"></ul>
+    </div>
+
+    <div id="zone-rapport" class="carte cache">
+      <div class="entete-suivi">
+        <h3>Rapport</h3>
+        <span><button id="btn-export-md">Markdown</button> <button id="btn-export-html">HTML</button></span>
+      </div>
+      <div id="rapport" class="rapport"></div>
+    </div>
+  </section>
+
+  <!-- ===== Réglages ===== -->
+  <section id="vue-reglages" class="vue cache">
+    <div class="carte">
+      <h3>Site de recette</h3>
+      <label for="domaines-recette">Domaines de recette autorisés (un par ligne)</label>
+      <textarea id="domaines-recette" rows="3" placeholder="recette.monsite.fr"></textarea>
+      <label for="domaines-prod">Domaines de production (alerte rouge, lecture seule)</label>
+      <textarea id="domaines-prod" rows="2" placeholder="www.monsite.fr"></textarea>
+      <p class="discret">Un site absent de la liste de recette et sans mot comme recette, staging, preprod, test ou qa dans son nom est aussi traité comme de la production.</p>
+    </div>
+
+    <div class="carte">
+      <h3>Clés API</h3>
+      <p class="discret">Gardées dans ce navigateur uniquement, envoyées seulement au fournisseur concerné.</p>
+      <label for="cle-anthropic">Claude (Anthropic)</label>
+      <div class="ligne"><input type="password" id="cle-anthropic" autocomplete="off"><button data-tester="anthropic">Tester</button></div>
+      <label for="cle-openai">OpenAI</label>
+      <div class="ligne"><input type="password" id="cle-openai" autocomplete="off"><button data-tester="openai">Tester</button></div>
+      <label for="cle-gemini">Gemini (Google)</label>
+      <div class="ligne"><input type="password" id="cle-gemini" autocomplete="off"><button data-tester="gemini">Tester</button></div>
+      <p id="test-connexion" class="discret"></p>
+      <label class="case"><input type="checkbox" id="chiffrer"> Chiffrer les clés avec un mot de passe</label>
+      <input type="password" id="mdp-chiffrer" class="cache" placeholder="Mot de passe (demandé à chaque ouverture)">
+    </div>
+
+    <div class="carte">
+      <h3>Modèles et coût</h3>
+      <label class="case"><input type="radio" name="mode-cout" value="moins-cher" checked> Le moins cher automatiquement (recommandé)</label>
+      <label class="case"><input type="radio" name="mode-cout" value="manuel"> Je choisis le modèle de chaque agent</label>
+      <table id="table-agents" class="table"></table>
+      <label for="plafond">Plafond de coût par test (USD)</label>
+      <input type="number" id="plafond" min="0.01" step="0.05">
+      <label class="case"><input type="checkbox" id="captures"> Autoriser les captures d'écran (plus fiable, mais plus cher)</label>
+      <label for="max-tours">Nombre maximum d'actions par fiche</label>
+      <input type="number" id="max-tours" min="5" max="40">
+      <label for="cartes-test">Cartes de paiement de test (une par ligne)</label>
+      <textarea id="cartes-test" rows="3"></textarea>
+    </div>
+
+    <div class="carte">
+      <h3>Prix des modèles (USD par million de jetons)</h3>
+      <p class="discret">Relevés le <span id="date-prix"></span>. Modifie une valeur si un fournisseur change ses prix.</p>
+      <table id="table-prix" class="table"></table>
+    </div>
+
+    <div class="boutons collant">
+      <button id="btn-enregistrer" class="principal">Enregistrer</button>
+      <span id="enregistre" class="discret"></span>
+    </div>
+  </section>
+
+  <!-- ===== Coûts ===== -->
+  <section id="vue-historique" class="vue cache">
+    <div class="carte">
+      <h3>Coût des tests</h3>
+      <p id="total-mois" class="estimation"></p>
+      <table id="table-historique" class="table"></table>
+    </div>
+  </section>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
