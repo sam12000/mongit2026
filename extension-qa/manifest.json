@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Équipe QA – tests e-commerce",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Équipe d'agents de test (orchestrateur + spécialistes) qui teste le site de recette ouvert, avec Claude, OpenAI ou Gemini au choix.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting", "tabs", "activeTab", "cookies"],
