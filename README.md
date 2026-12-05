@@ -83,27 +83,39 @@ claude mcp add free-llm --scope user \
   pas de données sensibles (les offres gratuites peuvent servir à
   l'entraînement de leurs modèles).
 
-## Équipe d'agents de test e-commerce
+## Orchestre d'agents de test (toute solution informatique)
 
-Une équipe d'agents Claude Code pour tester un système e-commerce :
+Une équipe d'agents Claude Code qui teste de bout en bout n'importe quelle solution
+informatique (site web, application mobile, API, logiciel), sans être liée à un métier.
+
+1. Vous renseignez l'outil à tester.
+2. L'orchestrateur l'analyse, dresse la carte de ses composants fonctionnels et vous propose
+   l'orchestre : agents utiles, mission de chacun, modèle, coût estimé. Vous validez.
+3. Chaque agent découpe sa mission en petites tâches : une vérification ciblée sur un composant.
+4. L'orchestrateur assemble les résultats dans une matrice de couverture, relance ce qui
+   manque et remet le rapport.
 
 | Agent | Rôle | Modèle |
 |---|---|---|
-| qa-orchestrateur | comprend l'attendu, écrit les fiches, délègue, contrôle | Sonnet |
-| explorateur-app | cartographie l'app et les données de test | Haiku |
-| testeur-e2e-web | parcours Playwright | Sonnet |
-| testeur-api | tests d'API | Haiku |
-| testeur-mobile | app Android | Sonnet |
-| testeur-perf | charge légère, temps de réponse | Haiku |
+| qa-orchestrateur | analyse, propose l'orchestre, assemble la couverture | Sonnet |
+| explorateur-app | carte des composants, où trouver chaque donnée | Sonnet |
+| preparateur-donnees | trouve ou fabrique la donnée exacte (QA-AUTO-) | Sonnet |
+| testeur-fonctionnel | cas nominaux, erreurs, droits, parcours de bout en bout | Sonnet |
+| testeur-api | endpoints, codes retour, schémas, droits | Sonnet |
+| testeur-mobile | parcours et situations mobiles | Sonnet |
+| testeur-limites | valeurs extrêmes, doubles clics, coupures | Haiku |
+| testeur-accessibilite | RGAA / WCAG AA, clavier | Haiku |
+| testeur-perf | temps de réponse, charge légère | Haiku |
 | auditeur-securite | contrôles sécurité non destructifs | Sonnet |
-| rapporteur-qa | rapport final | Haiku |
+| rapporteur-qa | rapport final et matrice | Haiku |
+
+L'orchestrateur n'appelle que les agents utiles à l'outil testé.
 
 Utilisation, dans Claude Code à la racine du dépôt :
 
 ```
-/test-ecommerce Teste « repasser une commande » sur https://recette.mon-site.fr
+/tester https://recette.exemple.fr tout tester
+/tester https://api.recette.exemple.fr/openapi.json vérifier les droits par rôle
 ```
 
-Tous les agents suivent `.claude/qa/methode-commune.md` : reformuler l'attendu, lister les
-données requises et exclues, chercher la donnée exacte, ne jamais tester sur une mauvaise donnée,
-prouver le choix.
+Tous les agents suivent `.claude/qa/methode-commune.md`.

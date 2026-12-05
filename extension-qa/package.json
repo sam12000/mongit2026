@@ -1,9 +1,0 @@
-{
-  "name": "extension-qa",
-  "private": true,
-  "type": "module",
-  "description": "Extension Chrome de l'équipe d'agents de test e-commerce",
-  "scripts": {
-    "test": "node --test tests/*.test.js"
-  }
-}
