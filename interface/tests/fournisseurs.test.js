@@ -105,7 +105,7 @@ test('le moins cher : choisi parmi les fournisseurs qui ont une clé, dans la bo
   assert.equal(moinsCher('eco', ['anthropic', 'openai', 'gemini']).id, 'gpt-5-nano');
   assert.equal(moinsCher('eco', ['anthropic']).id, 'claude-haiku-5-5');
   assert.equal(moinsCher('eco', ['gemini']).id, 'gemini-2.5-flash-lite');
-  assert.equal(moinsCher('raisonnement', ['anthropic', 'openai', 'gemini']).id, 'gemini-2.5-flash');
+  assert.equal(moinsCher('raisonnement', ['anthropic', 'openai', 'gemini']).id, 'gemini-3.8-flash');
   assert.equal(moinsCher('raisonnement', ['anthropic']).id, 'claude-sonnet-5-5');
   assert.equal(moinsCher('eco', []), null);
   // Un prix modifié dans les réglages change le choix.

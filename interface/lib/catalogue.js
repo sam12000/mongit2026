@@ -2,7 +2,8 @@
 // Prix relevés le 2026-12-05 sur les pages officielles :
 //   https://platform.claude.com/docs/en/about-claude/pricing
 //   https://developers.openai.com/api/docs/pricing
-//   https://ai.google.dev/gemini-api/docs/pricing
+//   https://ai.google.dev/gemini-api/docs/pricing (Gemini mis à jour le 2026-12-07 : 2.5 Flash fermé,
+//   3.5 Flash abandonné ; prix repris de benchlm.ai/google/api-pricing)
 //   https://docs.mistral.ai/inference/pricing (Mistral, relevé le 2026-12-05)
 //   Groq : pas de prix publics sur groq.com/pricing ; repris de morphllm.com/groq-pricing (13 octobre 2026)
 //   Ollama : modèles exécutés sur l'ordinateur, gratuits ; la qualité dépend du modèle installé.
@@ -26,8 +27,9 @@ export const MODELES = [
   // Gemini (Google)
   { fournisseur: 'gemini', id: 'gemini-2.5-flash-lite', nom: 'Gemini 2.5 Flash-Lite', gamme: 'eco', vision: true, entree: 0.10, sortie: 0.40 },
   { fournisseur: 'gemini', id: 'gemini-3.1-flash-lite', nom: 'Gemini 3.1 Flash-Lite', gamme: 'eco', vision: true, entree: 0.25, sortie: 1.50 },
-  { fournisseur: 'gemini', id: 'gemini-2.5-flash', nom: 'Gemini 2.5 Flash', gamme: 'raisonnement', vision: true, entree: 0.30, sortie: 2.50 },
-  { fournisseur: 'gemini', id: 'gemini-3.5-flash', nom: 'Gemini 3.5 Flash', gamme: 'expert', vision: true, entree: 1.50, sortie: 9.00 },
+  // Gemini 3.8 Flash : tarif de lancement jusqu'au 2026-12-31, puis 1,50 / 7,50.
+  { fournisseur: 'gemini', id: 'gemini-3.8-flash', nom: 'Gemini 3.8 Flash', gamme: 'raisonnement', vision: true, entree: 0.75, sortie: 3.75 },
+  { fournisseur: 'gemini', id: 'gemini-4-hydrogen', nom: 'Gemini 4 Hydrogen', gamme: 'expert', vision: true, entree: 1.50, sortie: 7.50 },
   // Mistral (alias « latest » de l'API)
   { fournisseur: 'mistral', id: 'ministral-8b-latest', nom: 'Ministral 8B', gamme: 'eco', vision: false, entree: 0.15, sortie: 0.15 },
   { fournisseur: 'mistral', id: 'mistral-small-latest', nom: 'Mistral Small', gamme: 'eco', vision: true, entree: 0.15, sortie: 0.60 },
