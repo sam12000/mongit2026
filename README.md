@@ -82,3 +82,12 @@ claude mcp add free-llm --scope user \
 - Ce que vous envoyez au LLM gratuit part chez ce fournisseur : n'y mettez
   pas de données sensibles (les offres gratuites peuvent servir à
   l'entraînement de leurs modèles).
+
+## Tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python3 -m pytest
+```
+
+Les tests n'appellent aucun fournisseur réel et n'ont besoin d'aucune clé.

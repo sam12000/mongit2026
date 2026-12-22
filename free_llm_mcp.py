@@ -43,30 +43,55 @@ PROVIDERS = {
     },
 }
 
-PROVIDER = os.environ.get("FREE_LLM_PROVIDER", "groq").lower()
-if PROVIDER not in PROVIDERS:
-    raise SystemExit(
-        f"FREE_LLM_PROVIDER inconnu : {PROVIDER!r}. Choix : {', '.join(PROVIDERS)}"
-    )
+DEFAULT_PROVIDER = "groq"
+TIMEOUT_SECONDS = 60
 
-CONFIG = PROVIDERS[PROVIDER]
-DEFAULT_MODEL = os.environ.get("FREE_LLM_MODEL", CONFIG["model"])
+
+def _env(name: str, default: str = "") -> str:
+    """Lit une variable d'environnement ; vide ou espaces = absente."""
+    return (os.environ.get(name) or "").strip() or default
+
+
+def _provider() -> str:
+    """Nom du fournisseur choisi (lu à chaque appel, validé)."""
+    name = _env("FREE_LLM_PROVIDER", DEFAULT_PROVIDER).lower()
+    if name not in PROVIDERS:
+        raise RuntimeError(
+            f"FREE_LLM_PROVIDER inconnu : {name!r}. Choix : {', '.join(PROVIDERS)}"
+        )
+    return name
+
+
+def _default_model() -> str:
+    return _env("FREE_LLM_MODEL", PROVIDERS[_provider()]["model"])
+
 
 mcp = FastMCP("free-llm")
 
 
 def _client() -> OpenAI:
-    key_env = CONFIG["key_env"]
+    provider = _provider()
+    config = PROVIDERS[provider]
+    key_env = config["key_env"]
     if key_env is None:
         api_key = "ollama"
     else:
-        api_key = os.environ.get(key_env)
+        api_key = _env(key_env)
         if not api_key:
             raise RuntimeError(
                 f"Clé manquante : définissez la variable {key_env} "
-                f"(fournisseur {PROVIDER})."
+                f"(fournisseur {provider})."
             )
-    return OpenAI(base_url=CONFIG["base_url"], api_key=api_key)
+    return OpenAI(
+        base_url=config["base_url"], api_key=api_key, timeout=TIMEOUT_SECONDS
+    )
+
+
+def _safe_provider() -> str:
+    try:
+        return _provider()
+    except RuntimeError:
+        return _env("FREE_LLM_PROVIDER")
 
 
 @mcp.tool()
@@ -89,6 +114,11 @@ def ask_free_llm(
         temperature: créativité (0 = précis, 1 = créatif).
         max_tokens: longueur maximale de la réponse.
     """
+    if not prompt or not prompt.strip():
+        return "Erreur : le prompt est vide."
+    max_tokens = max(1, min(int(max_tokens), 8192))
+    temperature = max(0.0, min(float(temperature), 2.0))
+
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
@@ -96,24 +126,37 @@ def ask_free_llm(
 
     try:
         response = _client().chat.completions.create(
-            model=model or DEFAULT_MODEL,
+            model=model or _default_model(),
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
         )
     except Exception as exc:  # renvoyer l'erreur à Claude plutôt que planter
-        return f"Erreur du fournisseur {PROVIDER} : {exc}"
+        return f"Erreur du fournisseur {_safe_provider()} : {exc}"
 
+    if not response.choices:
+        return "Erreur : le fournisseur n'a renvoyé aucune réponse."
     return response.choices[0].message.content or ""
 
 
 @mcp.tool()
 def free_llm_info() -> str:
     """Indique quel fournisseur et quel modèle gratuits sont configurés."""
+    try:
+        provider = _provider()
+    except RuntimeError as exc:
+        return f"Erreur : {exc}"
+    key_env = PROVIDERS[provider]["key_env"]
+    key_state = (
+        "non requise"
+        if key_env is None
+        else f"{key_env} " + ("définie" if _env(key_env) else "MANQUANTE")
+    )
     return (
-        f"Fournisseur : {PROVIDER}\n"
-        f"Modèle par défaut : {DEFAULT_MODEL}\n"
-        f"Adresse : {CONFIG['base_url']}"
+        f"Fournisseur : {provider}\n"
+        f"Modèle par défaut : {_default_model()}\n"
+        f"Adresse : {PROVIDERS[provider]['base_url']}\n"
+        f"Clé : {key_state}"
     )
 
 
